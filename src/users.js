@@ -70,7 +70,7 @@ async function startSession() {
   if (u && u.active !== false && ses.at > Date.now() - 30 * 864e5) CUR = u; else await loginScreen();
 }
 async function logout() { audit('خروج', 'جلسة', CUR?.name || ''); persist(); await DB.set('session', null); CUR = null; closeModal(); await loginScreen(); afterLogin(); }
-function afterLogin() { applyPermClasses(); renderNav(); render(); updateUserBadge(); }
+function afterLogin() { applyPermClasses(); loadTipPrefs().then(() => { renderNav(); render(); startTipTimer(); }); renderNav(); render(); updateUserBadge(); }
 function updateUserBadge() { const b = $('#userBadge'); if (!b) return; if (CUR) { b.style.display = ''; b.innerHTML = `👤 ${esc(CUR.name.split(' ')[0])}`; } else b.style.display = 'none'; }
 function userMenu() {
   if (!CUR) return;

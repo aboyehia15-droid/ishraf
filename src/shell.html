@@ -130,6 +130,15 @@ main#main{flex:1;padding:1.1rem;max-width:1300px;margin:0 auto;width:100%;min-wi
 .permgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:.35rem .8rem;background:#f7faf9;border-radius:10px;padding:.6rem}
 .ulist{display:flex;flex-direction:column;gap:.45rem;max-height:50vh;overflow:auto}.ubtn{display:flex;align-items:center;gap:.7rem;border:1px solid var(--bd);background:#fff;border-radius:12px;padding:.6rem .8rem;cursor:pointer;text-align:right;font:inherit}.ubtn:hover{border-color:var(--acc);background:#f3f9f7}.ubtn small{display:block;color:var(--mut);font-size:.78rem}.uav{width:38px;height:38px;border-radius:50%;background:var(--acc);color:#fff;display:inline-flex;align-items:center;justify-content:center;font-weight:800;flex-shrink:0}
 .ltbl.audit tr.a-حذف td{background:#fff6f5}.ltbl.audit tr.a-اعتماد td{background:#f3fbf6}
+.tipcard{background:linear-gradient(120deg,#fffaf0,#fff);border:1px solid #efdcae;border-right:5px solid #c99a2e;border-radius:var(--r);padding:.8rem 1rem;margin-bottom:1rem;box-shadow:var(--sh)}
+.tiph{font-weight:800;color:#8a6417;margin-bottom:.35rem;display:flex;gap:.5rem;align-items:center}.tipbody{display:flex;align-items:center;gap:.7rem;font-size:1.08rem}.tipacts{display:flex;gap:.3rem;margin-top:.5rem;flex-wrap:wrap}
+.tipi{font-size:1.7rem;flex-shrink:0;width:2.6rem;height:2.6rem;display:inline-flex;align-items:center;justify-content:center;background:#fff;border:1px solid #efdcae;border-radius:50%}
+.tipt b{color:var(--acc);font-weight:800}.tipn{display:inline-flex;align-items:center;justify-content:center;width:1.5rem;height:1.5rem;border-radius:50%;background:linear-gradient(135deg,#d9ac4b,#b8892c);color:#fff;font-size:.75rem;font-weight:800;margin-left:.4rem;vertical-align:middle}
+.tipsall{display:flex;flex-direction:column;gap:.45rem}.tiprow{display:flex;align-items:center;gap:.7rem;border:1px solid #efdcae;border-radius:30px;padding:.35rem .5rem;background:#fffdf7}
+#tipToast{position:fixed;right:1.1rem;bottom:1.2rem;z-index:65;width:min(380px,calc(100vw - 2rem));background:#fff;border:1px solid #efdcae;border-top:4px solid #c99a2e;border-radius:14px;box-shadow:0 10px 30px rgba(60,40,0,.18);padding:.7rem .8rem;transform:translateY(140%);opacity:0;transition:all .45s cubic-bezier(.2,.9,.3,1.2);pointer-events:none}
+#tipToast.show{transform:none;opacity:1;pointer-events:auto}#tipToast .tth{font-weight:800;color:#8a6417;font-size:.85rem;display:flex;justify-content:space-between;align-items:center;margin-bottom:.35rem}
+#tipToast .ttx{border:none;background:none;cursor:pointer;color:#999;font-size:.9rem}#tipToast .ttb{display:flex;gap:.6rem;align-items:center;font-size:1rem}#tipToast .tta{display:flex;gap:.3rem;margin-top:.5rem;flex-wrap:wrap}
+@media (max-width:900px){#tipToast{bottom:4.6rem;right:.7rem}}
 #modal{position:fixed;inset:0;z-index:70;background:rgba(15,30,27,.45);display:none;align-items:flex-start;justify-content:center;padding:4vh 1rem;overflow:auto}#modal.show{display:flex}
 .mbox{background:#fff;border-radius:16px;padding:1.2rem;width:100%;max-width:620px;box-shadow:0 10px 40px rgba(0,0,0,.25)}.mbox.wide{max-width:980px}.mbox h3{margin-top:0}
 .mbtns{display:flex;gap:.5rem;flex-wrap:wrap;margin-top:1rem;justify-content:flex-start}
@@ -205,6 +214,7 @@ details.crit{border:1px solid var(--bd);border-radius:10px;padding:.5rem .8rem;m
 <div id="dlg"></div>
 <div id="lock"></div>
 <div id="toast"></div>
+<div id="tipToast"></div>
 <div id="vbar"><span class="dot"></span><span id="vtext">أستمع…</span><button onclick="stopListen()">إيقاف</button></div>
 <button id="vhelp" onclick="voiceHelp()">الأوامر</button>
 <button id="vfab" title="أمر صوتي" onclick="voiceCommand()">🎤</button>

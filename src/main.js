@@ -29,7 +29,7 @@ async function init() {
   await loadState();
   await handleJoin();
   await startSession();
-  afterLogin(); setSyncBadge('☁️'); syncAutoPull(); setInterval(() => { if (document.visibilityState === 'visible') syncAutoPull(); }, 120000);
+  afterLogin(); initTips(); setSyncBadge('☁️'); syncAutoPull(); setInterval(() => { if (document.visibilityState === 'visible') syncAutoPull(); }, 120000);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') syncAutoPull(); });
   const ef = $('#edForm');
   ef.addEventListener('input', e => { const el = e.target; if (el.matches('input,textarea') && el.type !== 'checkbox' && el.type !== 'radio' && !el.dataset.smpadd) syncField(el); });

@@ -91,6 +91,7 @@ function runCmd(raw) {
   }
   if (has(['تقرير'])) { const p = findPerson(t, S.teachers); if (p) return reportTeacher(p.id); const c = findPerson(t, S.circles); if (c) return reportCircle(c.id); if (has(['التوصيات'])) return reportRecs(); if (has(['كامل', 'السجل'])) return reportPortfolio(); if (has(['الزيارات'])) return reportVisits(); if (has(['احصائي'])) return reportStats(); }
   if (has(['ابحث', 'بحث'])) { FIL.q = raw.replace(/^\s*(ابحث عن|ابحث|بحث عن|بحث)\s*/, ''); return go('records'); }
+  if (has(['نصيحه', 'النصائح'])) return showTipToast(null, 'نصيحة');
   if (has(['نسخه احتياطيه'])) return backup();
   for (const [ws, v] of VCMD_NAV) if (has(ws.map(norm))) { if (ED) closeEditor(); return go(v); }
   if (has(['مساعده', 'الاوامر'])) return voiceHelp();

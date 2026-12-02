@@ -61,6 +61,7 @@ PAGES.home = () => {
     ${kpi('👥', S.teachers.length, 'معلم', "go('teachers')")}${kpi('🕌', S.circles.length, 'حلقة', "go('circles')")}${kpi('🧒', S.students.length, 'طالب', "go('students')")}
     ${kpi('👁️', visits.length, 'زيارة إشرافية', "go('records',{tpl:'3-1',b:''})")}${kpi('🗂️', REC().length, 'سجل وشاهد', "go('records',{tpl:'',b:''})")}${kpi('📌', open.length, 'توصية مفتوحة', "go('recs')", open.filter(x => isOverdue(x.r)).length ? `<em>${open.filter(x => isOverdue(x.r)).length} متأخرة</em>` : '')}
   </div>
+  ${tipCard()}
   ${agendaCard()}
   <div class="card"><div class="card-h"><h3>📋 سجل المتابعة الإشرافية — اكتمال البنود والشواهد</h3><div class="prog"><div style="width:${cov}%"></div><span>${cov}% (${covered} من ${evs.length} شاهدًا)</span></div><button class="btn sm" onclick="reportPortfolio()">🖨️ طباعة السجل كاملًا</button></div>
   <div class="bnod">${BNOD.map(b => `<div class="bnd" style="--bc:${b.color}"><div class="bnd-h"><span class="bn">${b.n}</span>${esc(b.title)}</div>${b.example ? `<div class="ex">${esc(b.example)}</div>` : ''}
@@ -128,7 +129,7 @@ function openEditor(rec) {
   $('#edStatus').value = rec.status || 'مسودة';
   $('#edRO').style.display = canEditRec(rec) ? 'none' : '';
   $('#edWho').textContent = rec.createdByName ? `أنشأه: ${rec.createdByName}${rec.updatedByName && rec.updatedByName !== rec.createdByName ? ' — آخر تعديل: ' + rec.updatedByName : ''}` : '';
-  renderEditor(); $('#editor').classList.add('show'); document.body.classList.add('noscroll'); $('#edBody').scrollTop = 0;
+  renderEditor(); $('#editor').classList.add('show'); if (rec.isNew) contextTip(rec.tpl); document.body.classList.add('noscroll'); $('#edBody').scrollTop = 0;
 }
 function renderEditor() {
   const rec = ED.rec; const t = TPL[rec.tpl];
@@ -457,6 +458,7 @@ PAGES.settings = () => {
   const s = S.settings;
   const full = can('settings');
   return `<div class="ph"><h2>⚙️ الإعدادات</h2>${CUR ? `<button class="btn ghost sm" onclick="userMenu()">👤 حسابي (${esc(CUR.name)})</button>` : ''}</div>
+  <div class="card"><div class="card-h"><h3>💡 النصائح الإشرافية</h3><span class="muted small">${TIPPREF.on ? 'رسالة كل ' + TIPPREF.every + ' دقيقة' : 'الرسائل الدورية متوقفة'}${TIPPREF.ctx ? ' — تذكير عند فتح النماذج' : ''}</span><button class="btn sm ghost" onclick="tipsAll()">عرض النصائح</button><button class="btn sm" onclick="tipsPrefs()">الإعدادات</button></div></div>
   ${can('users') || !usersOn() ? usersCard() : ''}
   ${can('audit') ? `<div class="card"><div class="card-h"><h3>📜 سجل العمليات</h3><span class="muted small">${(S.audit || []).length} عملية مسجلة — آخرها: ${(S.audit || []).length ? esc(S.audit[S.audit.length - 1].name + ' — ' + S.audit[S.audit.length - 1].action + ' ' + S.audit[S.audit.length - 1].kind + ' — ' + new Date(S.audit[S.audit.length - 1].at).toLocaleString('ar-SA')) : '—'}</span><button class="btn sm" onclick="go('audit')">فتح السجل</button></div></div>` : ''}
   ${!full ? `<div class="card"><p class="muted">باقي الإعدادات متاحة لمدير النظام فقط. يمكنك تغيير توقيعك ورمز دخولك من «حسابي».</p></div>${syncSettingsCard()}` : `

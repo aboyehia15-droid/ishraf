@@ -130,6 +130,15 @@ main#main{flex:1;padding:1.1rem;max-width:1300px;margin:0 auto;width:100%;min-wi
 .permgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:.35rem .8rem;background:#f7faf9;border-radius:10px;padding:.6rem}
 .ulist{display:flex;flex-direction:column;gap:.45rem;max-height:50vh;overflow:auto}.ubtn{display:flex;align-items:center;gap:.7rem;border:1px solid var(--bd);background:#fff;border-radius:12px;padding:.6rem .8rem;cursor:pointer;text-align:right;font:inherit}.ubtn:hover{border-color:var(--acc);background:#f3f9f7}.ubtn small{display:block;color:var(--mut);font-size:.78rem}.uav{width:38px;height:38px;border-radius:50%;background:var(--acc);color:#fff;display:inline-flex;align-items:center;justify-content:center;font-weight:800;flex-shrink:0}
 .ltbl.audit tr.a-حذف td{background:#fff6f5}.ltbl.audit tr.a-اعتماد td{background:#f3fbf6}
+.tipcard{background:linear-gradient(120deg,#fffaf0,#fff);border:1px solid #efdcae;border-right:5px solid #c99a2e;border-radius:var(--r);padding:.8rem 1rem;margin-bottom:1rem;box-shadow:var(--sh)}
+.tiph{font-weight:800;color:#8a6417;margin-bottom:.35rem;display:flex;gap:.5rem;align-items:center}.tipbody{display:flex;align-items:center;gap:.7rem;font-size:1.08rem}.tipacts{display:flex;gap:.3rem;margin-top:.5rem;flex-wrap:wrap}
+.tipi{font-size:1.7rem;flex-shrink:0;width:2.6rem;height:2.6rem;display:inline-flex;align-items:center;justify-content:center;background:#fff;border:1px solid #efdcae;border-radius:50%}
+.tipt b{color:var(--acc);font-weight:800}.tipn{display:inline-flex;align-items:center;justify-content:center;width:1.5rem;height:1.5rem;border-radius:50%;background:linear-gradient(135deg,#d9ac4b,#b8892c);color:#fff;font-size:.75rem;font-weight:800;margin-left:.4rem;vertical-align:middle}
+.tipsall{display:flex;flex-direction:column;gap:.45rem}.tiprow{display:flex;align-items:center;gap:.7rem;border:1px solid #efdcae;border-radius:30px;padding:.35rem .5rem;background:#fffdf7}
+#tipToast{position:fixed;right:1.1rem;bottom:1.2rem;z-index:65;width:min(380px,calc(100vw - 2rem));background:#fff;border:1px solid #efdcae;border-top:4px solid #c99a2e;border-radius:14px;box-shadow:0 10px 30px rgba(60,40,0,.18);padding:.7rem .8rem;transform:translateY(140%);opacity:0;transition:all .45s cubic-bezier(.2,.9,.3,1.2);pointer-events:none}
+#tipToast.show{transform:none;opacity:1;pointer-events:auto}#tipToast .tth{font-weight:800;color:#8a6417;font-size:.85rem;display:flex;justify-content:space-between;align-items:center;margin-bottom:.35rem}
+#tipToast .ttx{border:none;background:none;cursor:pointer;color:#999;font-size:.9rem}#tipToast .ttb{display:flex;gap:.6rem;align-items:center;font-size:1rem}#tipToast .tta{display:flex;gap:.3rem;margin-top:.5rem;flex-wrap:wrap}
+@media (max-width:900px){#tipToast{bottom:4.6rem;right:.7rem}}
 #modal{position:fixed;inset:0;z-index:70;background:rgba(15,30,27,.45);display:none;align-items:flex-start;justify-content:center;padding:4vh 1rem;overflow:auto}#modal.show{display:flex}
 .mbox{background:#fff;border-radius:16px;padding:1.2rem;width:100%;max-width:620px;box-shadow:0 10px 40px rgba(0,0,0,.25)}.mbox.wide{max-width:980px}.mbox h3{margin-top:0}
 .mbtns{display:flex;gap:.5rem;flex-wrap:wrap;margin-top:1rem;justify-content:flex-start}
@@ -205,6 +214,7 @@ details.crit{border:1px solid var(--bd);border-radius:10px;padding:.5rem .8rem;m
 <div id="dlg"></div>
 <div id="lock"></div>
 <div id="toast"></div>
+<div id="tipToast"></div>
 <div id="vbar"><span class="dot"></span><span id="vtext">أستمع…</span><button onclick="stopListen()">إيقاف</button></div>
 <button id="vhelp" onclick="voiceHelp()">الأوامر</button>
 <button id="vfab" title="أمر صوتي" onclick="voiceCommand()">🎤</button>
@@ -1812,6 +1822,7 @@ PAGES.home = () => {
     ${kpi('👥', S.teachers.length, 'معلم', "go('teachers')")}${kpi('🕌', S.circles.length, 'حلقة', "go('circles')")}${kpi('🧒', S.students.length, 'طالب', "go('students')")}
     ${kpi('👁️', visits.length, 'زيارة إشرافية', "go('records',{tpl:'3-1',b:''})")}${kpi('🗂️', REC().length, 'سجل وشاهد', "go('records',{tpl:'',b:''})")}${kpi('📌', open.length, 'توصية مفتوحة', "go('recs')", open.filter(x => isOverdue(x.r)).length ? `<em>${open.filter(x => isOverdue(x.r)).length} متأخرة</em>` : '')}
   </div>
+  ${tipCard()}
   ${agendaCard()}
   <div class="card"><div class="card-h"><h3>📋 سجل المتابعة الإشرافية — اكتمال البنود والشواهد</h3><div class="prog"><div style="width:${cov}%"></div><span>${cov}% (${covered} من ${evs.length} شاهدًا)</span></div><button class="btn sm" onclick="reportPortfolio()">🖨️ طباعة السجل كاملًا</button></div>
   <div class="bnod">${BNOD.map(b => `<div class="bnd" style="--bc:${b.color}"><div class="bnd-h"><span class="bn">${b.n}</span>${esc(b.title)}</div>${b.example ? `<div class="ex">${esc(b.example)}</div>` : ''}
@@ -1879,7 +1890,7 @@ function openEditor(rec) {
   $('#edStatus').value = rec.status || 'مسودة';
   $('#edRO').style.display = canEditRec(rec) ? 'none' : '';
   $('#edWho').textContent = rec.createdByName ? `أنشأه: ${rec.createdByName}${rec.updatedByName && rec.updatedByName !== rec.createdByName ? ' — آخر تعديل: ' + rec.updatedByName : ''}` : '';
-  renderEditor(); $('#editor').classList.add('show'); document.body.classList.add('noscroll'); $('#edBody').scrollTop = 0;
+  renderEditor(); $('#editor').classList.add('show'); if (rec.isNew) contextTip(rec.tpl); document.body.classList.add('noscroll'); $('#edBody').scrollTop = 0;
 }
 function renderEditor() {
   const rec = ED.rec; const t = TPL[rec.tpl];
@@ -2208,6 +2219,7 @@ PAGES.settings = () => {
   const s = S.settings;
   const full = can('settings');
   return `<div class="ph"><h2>⚙️ الإعدادات</h2>${CUR ? `<button class="btn ghost sm" onclick="userMenu()">👤 حسابي (${esc(CUR.name)})</button>` : ''}</div>
+  <div class="card"><div class="card-h"><h3>💡 النصائح الإشرافية</h3><span class="muted small">${TIPPREF.on ? 'رسالة كل ' + TIPPREF.every + ' دقيقة' : 'الرسائل الدورية متوقفة'}${TIPPREF.ctx ? ' — تذكير عند فتح النماذج' : ''}</span><button class="btn sm ghost" onclick="tipsAll()">عرض النصائح</button><button class="btn sm" onclick="tipsPrefs()">الإعدادات</button></div></div>
   ${can('users') || !usersOn() ? usersCard() : ''}
   ${can('audit') ? `<div class="card"><div class="card-h"><h3>📜 سجل العمليات</h3><span class="muted small">${(S.audit || []).length} عملية مسجلة — آخرها: ${(S.audit || []).length ? esc(S.audit[S.audit.length - 1].name + ' — ' + S.audit[S.audit.length - 1].action + ' ' + S.audit[S.audit.length - 1].kind + ' — ' + new Date(S.audit[S.audit.length - 1].at).toLocaleString('ar-SA')) : '—'}</span><button class="btn sm" onclick="go('audit')">فتح السجل</button></div></div>` : ''}
   ${!full ? `<div class="card"><p class="muted">باقي الإعدادات متاحة لمدير النظام فقط. يمكنك تغيير توقيعك ورمز دخولك من «حسابي».</p></div>${syncSettingsCard()}` : `
@@ -2470,6 +2482,7 @@ function runCmd(raw) {
   }
   if (has(['تقرير'])) { const p = findPerson(t, S.teachers); if (p) return reportTeacher(p.id); const c = findPerson(t, S.circles); if (c) return reportCircle(c.id); if (has(['التوصيات'])) return reportRecs(); if (has(['كامل', 'السجل'])) return reportPortfolio(); if (has(['الزيارات'])) return reportVisits(); if (has(['احصائي'])) return reportStats(); }
   if (has(['ابحث', 'بحث'])) { FIL.q = raw.replace(/^\s*(ابحث عن|ابحث|بحث عن|بحث)\s*/, ''); return go('records'); }
+  if (has(['نصيحه', 'النصائح'])) return showTipToast(null, 'نصيحة');
   if (has(['نسخه احتياطيه'])) return backup();
   for (const [ws, v] of VCMD_NAV) if (has(ws.map(norm))) { if (ED) closeEditor(); return go(v); }
   if (has(['مساعده', 'الاوامر'])) return voiceHelp();
@@ -2762,7 +2775,7 @@ async function startSession() {
   if (u && u.active !== false && ses.at > Date.now() - 30 * 864e5) CUR = u; else await loginScreen();
 }
 async function logout() { audit('خروج', 'جلسة', CUR?.name || ''); persist(); await DB.set('session', null); CUR = null; closeModal(); await loginScreen(); afterLogin(); }
-function afterLogin() { applyPermClasses(); renderNav(); render(); updateUserBadge(); }
+function afterLogin() { applyPermClasses(); loadTipPrefs().then(() => { renderNav(); render(); startTipTimer(); }); renderNav(); render(); updateUserBadge(); }
 function updateUserBadge() { const b = $('#userBadge'); if (!b) return; if (CUR) { b.style.display = ''; b.innerHTML = `👤 ${esc(CUR.name.split(' ')[0])}`; } else b.style.display = 'none'; }
 function userMenu() {
   if (!CUR) return;
@@ -2914,6 +2927,95 @@ function auditReport() {
   <table class="dtbl"><thead><tr><th class="n">م</th><th>التاريخ</th><th>الوقت</th><th>المستخدم</th><th>العملية</th><th>النوع</th><th>العنصر</th><th>التفاصيل</th></tr></thead><tbody>${list.slice(0, 2000).map((x, i) => { const t = fmtTime(x.at); return `<tr><td class="n">${i + 1}</td><td>${esc(t.d)}</td><td>${esc(t.t)}</td><td>${esc(x.name)}</td><td>${esc(x.action)}</td><td>${esc(x.kind)}</td><td>${esc(x.target)}</td><td>${esc(x.details)}</td></tr>`; }).join('')}</tbody></table>${signBlock(['مدير النظام', 'مدير المجمع'], {})}`, excel: () => [auditSheet()] });
 }
 
+/* ===================== النصائح الإشرافية ===================== */
+const DEFAULT_TIPS = `الإشراف | تطوير وليس تفتيشًا.
+لا تدخل | الزيارة دون هدف واضح.
+لا تحكم | دون شاهد.
+لا تسجّل | ملاحظة دون توجيه.
+لا تقدّم | توجيهًا دون اتفاق على إجراء.
+لا تضع | توصية دون متابعة.
+لا تعالج | جميع الجهات بالطريقة نفسها.
+أعطِ | الأولوية للأكثر احتياجًا.
+ابحث عن | الممارسة المتميزة كما تبحث عن القصور.
+نجاح المشرف | يقاس بما تغيّر بعد تدخله، وليس بعدد الزيارات التي نفذها.`;
+const TIP_ICONS = ['📈', '🎯', '⚖️', '📝', '🤝', '📋', '👥', '⭐', '🏆', '🚀'];
+// ربط النصائح بالنماذج لتظهر في مكانها المناسب
+const TIP_CONTEXT = { '3-1': [1, 2, 8], '2-1': [2, 6, 8], '2-2': [2], '2-3': [6, 2], '1-1': [7, 9], '1-2': [7, 1], '1-3': [5, 3], '1-4': [3, 5], '1-5': [8], '3-2': [3, 4, 0], '3-3': [5, 9], '4-1': [9, 7], '5-1': [0], 'S-1': [2], 'S-2': [2] };
+function tipsList() {
+  return (S.settings.tipsText || DEFAULT_TIPS).split(/\r?\n/).map(s => s.trim()).filter(Boolean).map((l, i) => {
+    const [b, ...r] = l.split('|'); return r.length ? { b: b.trim(), t: r.join('|').trim(), i: TIP_ICONS[i % TIP_ICONS.length], n: i + 1 } : { b: '', t: l, i: TIP_ICONS[i % TIP_ICONS.length], n: i + 1 };
+  });
+}
+/* التفضيلات خاصة بكل مستخدم (أو بالجهاز إن لم يوجد مستخدمون) */
+let TIPPREF = { on: true, every: 20, ctx: true, home: true };
+async function loadTipPrefs() { const p = await DB.get('tipprefs_' + (CUR?.id || 'device')); if (p) TIPPREF = Object.assign(TIPPREF, p); }
+function saveTipPrefs() { DB.set('tipprefs_' + (CUR?.id || 'device'), TIPPREF); }
+const tipHTML = (x, big) => `<span class="tipi">${x.i}</span><span class="tipt"><span class="tipn">${x.n}</span>${x.b ? `<b>${esc(x.b)}</b> ` : ''}${esc(x.t)}</span>`;
+
+/* بطاقة نصيحة اليوم في الرئيسية */
+let TIP_IDX = null;
+function tipCard() {
+  if (!TIPPREF.home) return ''; const L = tipsList(); if (!L.length) return '';
+  if (TIP_IDX == null) TIP_IDX = Math.floor(Date.now() / 864e5) % L.length;
+  const x = L[TIP_IDX % L.length];
+  return `<div class="tipcard"><div class="tiph">💡 نصيحة إشرافية <span class="muted small">${x.n} من ${L.length}</span></div><div class="tipbody">${tipHTML(x)}</div>
+  <div class="tipacts"><button class="btn xs ghost" onclick="TIP_IDX=(TIP_IDX+${L.length}-1)%${L.length};render()">→ السابقة</button><button class="btn xs ghost" onclick="TIP_IDX=(TIP_IDX+1)%${L.length};render()">التالية ←</button><button class="btn xs ghost" onclick="tipsAll()">عرض الكل</button></div></div>`;
+}
+function tipsAll() {
+  const L = tipsList();
+  modal(`<h3>💡 النصائح الإشرافية</h3><div class="tipsall">${L.map(x => `<div class="tiprow">${tipHTML(x)}</div>`).join('')}</div>
+  <div class="mbtns"><button class="btn" onclick="tipsPrefs()">⚙️ إعدادات ظهور النصائح</button>${can('export') ? `<button class="btn ghost" onclick="closeModal();tipsPrint()">🖨️ طباعة / إرسال</button>` : ''}<button class="btn ghost" onclick="closeModal()">إغلاق</button></div>`);
+}
+function tipsPrint() {
+  const L = tipsList();
+  showReport({ title: 'نصائح إشرافية', body: `<div class="doc-title">نصائح إشرافية</div><table class="dtbl">${L.map(x => `<tr><td class="n" style="font-size:16pt;color:#b8892c"><b>${x.n}</b></td><td style="font-size:15pt">${x.b ? `<b style="color:#0e6b5c">${esc(x.b)}</b> ` : ''}${esc(x.t)}</td></tr>`).join('')}</table>`, text: '💡 *نصائح إشرافية*\n\n' + L.map(x => `${x.n}) *${x.b}* ${x.t}`).join('\n') });
+}
+
+/* الرسائل المنبثقة على مدار الوقت */
+let tipTimer = null, tipHideT = null, tipQueue = [];
+function startTipTimer() {
+  clearInterval(tipTimer); if (!TIPPREF.on || !TIPPREF.every) return;
+  tipTimer = setInterval(() => { if (document.visibilityState === 'visible') showTipToast(); }, TIPPREF.every * 60000);
+}
+function nextRandomTip() { const L = tipsList(); if (!L.length) return null; if (!tipQueue.length) tipQueue = L.map((_, i) => i).sort(() => Math.random() - .5); return L[tipQueue.shift()]; }
+function showTipToast(x, ctxLabel) {
+  if (!TIPPREF.on && !ctxLabel) return;
+  if ($('#modal').classList.contains('show') || $('#dlg').classList.contains('show') || $('#lock').classList.contains('show')) return;
+  x = x || nextRandomTip(); if (!x) return;
+  const el = $('#tipToast');
+  el.innerHTML = `<div class="tth">💡 ${ctxLabel ? esc(ctxLabel) : 'نصيحة إشرافية'}<button class="ttx" onclick="hideTip()" title="إغلاق">✕</button></div><div class="ttb">${tipHTML(x)}</div>
+  <div class="tta"><button class="btn xs ghost" onclick="showTipToast()">نصيحة أخرى</button><button class="btn xs ghost" onclick="tipsPrefs()">الإعدادات</button><button class="btn xs ghost" onclick="TIPPREF.on=false;saveTipPrefs();startTipTimer();hideTip();toast('أُوقفت الرسائل الدورية — يمكنك إعادتها من الإعدادات')">إيقاف</button></div>`;
+  el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
+  clearTimeout(tipHideT); tipHideT = setTimeout(hideTip, 15000);
+  el.onmouseenter = () => clearTimeout(tipHideT); el.onmouseleave = () => { tipHideT = setTimeout(hideTip, 6000); };
+}
+function hideTip() { $('#tipToast').classList.remove('show'); }
+/* نصيحة مرتبطة بالنموذج عند فتحه */
+let ctxShown = {};
+function contextTip(tplId) {
+  if (!TIPPREF.ctx) return; const ids = TIP_CONTEXT[tplId]; if (!ids) return; const L = tipsList();
+  const key = tplId + todayISO(); ctxShown[key] = (ctxShown[key] || 0); const x = L[ids[ctxShown[key] % ids.length]]; ctxShown[key]++;
+  if (x) setTimeout(() => showTipToast(x, 'تذكير قبل البدء'), 700);
+}
+function tipsPrefs() {
+  closeModal();
+  modal(`<h3>⚙️ إعدادات النصائح الإشرافية</h3><p class="muted small">هذه الإعدادات خاصة بك${CUR ? ' (' + esc(CUR.name) + ')' : ' على هذا الجهاز'}.</p>
+  <div class="checks" style="flex-direction:column;gap:.5rem">
+    <label class="ck"><input type="checkbox" id="tpOn" ${TIPPREF.on ? 'checked' : ''}> إظهار نصيحة كرسالة على الشاشة على مدار الوقت</label>
+    <label class="ck"><input type="checkbox" id="tpCtx" ${TIPPREF.ctx ? 'checked' : ''}> تذكير بالنصيحة المناسبة عند فتح كل نموذج (مثل: «لا تدخل الزيارة دون هدف واضح» عند فتح الزيارة)</label>
+    <label class="ck"><input type="checkbox" id="tpHome" ${TIPPREF.home ? 'checked' : ''}> بطاقة «نصيحة اليوم» في الصفحة الرئيسية</label>
+  </div>
+  <div class="fld sm" style="margin-top:.7rem;max-width:280px"><label>تظهر الرسالة كل</label><select id="tpEv">${[5, 10, 15, 20, 30, 45, 60, 120].map(m => `<option value="${m}" ${TIPPREF.every == m ? 'selected' : ''}>${m < 60 ? m + ' دقيقة' : m / 60 + (m === 60 ? ' ساعة' : ' ساعتين')}</option>`).join('')}</select></div>
+  ${can('settings') ? `<div class="fld" style="margin-top:.7rem"><label>نص النصائح (لكل المستخدمين) — كل سطر نصيحة، والكلمة البارزة قبل العلامة |</label><textarea id="tpTxt" rows="10">${esc(S.settings.tipsText || DEFAULT_TIPS)}</textarea><button class="btn xs ghost" onclick="$('#tpTxt').value=DEFAULT_TIPS">استعادة النصائح الافتراضية</button></div>` : ''}
+  <div class="mbtns"><button class="btn" onclick="saveTipsPrefs()">حفظ</button><button class="btn ghost" onclick="closeModal();showTipToast(null,'معاينة')">معاينة رسالة</button><button class="btn ghost" onclick="closeModal()">إلغاء</button></div>`);
+}
+function saveTipsPrefs() {
+  TIPPREF.on = $('#tpOn').checked; TIPPREF.ctx = $('#tpCtx').checked; TIPPREF.home = $('#tpHome').checked; TIPPREF.every = +$('#tpEv').value; saveTipPrefs();
+  if ($('#tpTxt') && $('#tpTxt').value.trim() !== (S.settings.tipsText || DEFAULT_TIPS).trim()) { S.settings.tipsText = $('#tpTxt').value.trim(); S.settings._at = new Date().toISOString(); audit('تعديل', 'إعدادات', 'النصائح الإشرافية'); persist(); }
+  startTipTimer(); closeModal(); render(); toast('تم حفظ إعدادات النصائح');
+}
+async function initTips() { await loadTipPrefs(); startTipTimer(); if (TIPPREF.on) setTimeout(() => showTipToast(), 25000); }
+
 /* ===================== التهيئة ===================== */
 function pvExcel() {
   if (!PV) return;
@@ -2945,7 +3047,7 @@ async function init() {
   await loadState();
   await handleJoin();
   await startSession();
-  afterLogin(); setSyncBadge('☁️'); syncAutoPull(); setInterval(() => { if (document.visibilityState === 'visible') syncAutoPull(); }, 120000);
+  afterLogin(); initTips(); setSyncBadge('☁️'); syncAutoPull(); setInterval(() => { if (document.visibilityState === 'visible') syncAutoPull(); }, 120000);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') syncAutoPull(); });
   const ef = $('#edForm');
   ef.addEventListener('input', e => { const el = e.target; if (el.matches('input,textarea') && el.type !== 'checkbox' && el.type !== 'radio' && !el.dataset.smpadd) syncField(el); });
