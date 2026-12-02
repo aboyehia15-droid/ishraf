@@ -27,8 +27,10 @@ async function loadDemo() {
 async function init() {
   $('#docStyle').textContent = scopeCSS(DOC_CSS);
   await loadState();
-  if (S.settings.pinHash) await lockScreen();
-  renderNav(); render(); setSyncBadge('☁️'); syncAutoPull();
+  await handleJoin();
+  await startSession();
+  afterLogin(); setSyncBadge('☁️'); syncAutoPull(); setInterval(() => { if (document.visibilityState === 'visible') syncAutoPull(); }, 120000);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') syncAutoPull(); });
   const ef = $('#edForm');
   ef.addEventListener('input', e => { const el = e.target; if (el.matches('input,textarea') && el.type !== 'checkbox' && el.type !== 'radio' && !el.dataset.smpadd) syncField(el); });
   ef.addEventListener('change', e => { const el = e.target; if (el.matches('select,input[type=checkbox],input[type=radio],input[type=date],input[type=time]')) syncField(el); });

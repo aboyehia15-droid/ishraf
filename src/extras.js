@@ -54,7 +54,7 @@ function signPad(title) {
 }
 function sigFor(role, rec) {
   if (rec?.signs?.[role]) return rec.signs[role];
-  if (role.startsWith('المشرف') && S.settings.autoSign && S.settings.sigSup) return S.settings.sigSup;
+  if (role.startsWith('المشرف') && S.settings.autoSign) { const u = UOBJ(rec?.createdBy) || CUR; if (u?.sig) return u.sig; if (S.settings.sigSup) return S.settings.sigSup; }
   if (role.startsWith('مدير') && S.settings.autoSignDir && S.settings.sigDir) return S.settings.sigDir;
   return null;
 }
@@ -69,20 +69,20 @@ async function setSig(k) { const s = await signPad(k === 'sigSup' ? 'توقيع 
 /* ===================== أجندة الأسبوع ===================== */
 function agendaItems() {
   const today = todayISO(), wk = addDays(today, 7); const items = [];
-  S.records.filter(r => r.tpl === '1-2').forEach(r => (r.data.rows || []).forEach(row => {
+  REC().filter(r => r.tpl === '1-2').forEach(r => (r.data.rows || []).forEach(row => {
     if (row.st === 'مجدولة' && row.date && row.date <= wk) {
-      const done = S.records.some(v => v.tpl === '3-1' && v.data.circle === row.circle && recDate(v) >= row.date);
+      const done = REC().some(v => v.tpl === '3-1' && v.data.circle === row.circle && recDate(v) >= row.date);
       if (!done) items.push({ k: row.date < today ? 'late' : row.date === today ? 'today' : 'soon', d: row.date, t: `زيارة ${row.type || ''} — ${cName(row.circle) || tName(row.teacher)}`, act: `newRecord('3-1',{circle:'${row.circle || ''}',teacher:'${row.teacher || ''}',type:${JSON.stringify(row.type || '').replace(/"/g, '&quot;')}})`, btn: 'ابدأ الزيارة' });
     }
   }));
-  S.records.filter(r => r.tpl === '3-2' && r.data.nextDate && r.data.nextDate <= wk).forEach(r => {
-    const done = S.records.some(x => x.tpl === '3-3' && x.data.teacher === r.data.teacher && recDate(x) >= recDate(r));
+  REC().filter(r => r.tpl === '3-2' && r.data.nextDate && r.data.nextDate <= wk).forEach(r => {
+    const done = REC().some(x => x.tpl === '3-3' && x.data.teacher === r.data.teacher && recDate(x) >= recDate(r));
     if (!done) items.push({ k: r.data.nextDate < today ? 'late' : r.data.nextDate === today ? 'today' : 'soon', d: r.data.nextDate, t: `متابعة لاحقة — ${tName(r.data.teacher)}`, act: `newRecord('3-3',{teacher:'${r.data.teacher}',ref:'${r.data.ref || ''}'})`, btn: 'متابعة لاحقة' });
   });
   S.teachers.forEach(t => {
-    const vs = S.records.filter(r => ['3-1', '2-1'].includes(r.tpl) && r.data.teacher === t.id).sort((a, b) => recDate(b).localeCompare(recDate(a)));
+    const vs = REC().filter(r => ['3-1', '2-1'].includes(r.tpl) && r.data.teacher === t.id).sort((a, b) => recDate(b).localeCompare(recDate(a)));
     const last = vs[0]; const sc = last && recScore(last);
-    if (sc?.pct != null && sc.pct < 65 && !S.records.some(x => x.tpl === '3-3' && x.data.teacher === t.id && recDate(x) >= recDate(last))) items.push({ k: 'late', d: recDate(last), t: `${t.name}: نتيجة ${round1(sc.pct)}% — يحتاج خطة علاجية ومتابعة`, act: `newRecord('3-3',{teacher:'${t.id}',ref:'${last.id}'})`, btn: 'خطة متابعة' });
+    if (sc?.pct != null && sc.pct < 65 && !REC().some(x => x.tpl === '3-3' && x.data.teacher === t.id && recDate(x) >= recDate(last))) items.push({ k: 'late', d: recDate(last), t: `${t.name}: نتيجة ${round1(sc.pct)}% — يحتاج خطة علاجية ومتابعة`, act: `newRecord('3-3',{teacher:'${t.id}',ref:'${last.id}'})`, btn: 'خطة متابعة' });
     if (!last) items.push({ k: 'soon', d: '', t: `${t.name}: لم يُزر بعد`, act: `newRecord('3-1',{teacher:'${t.id}'})`, btn: 'زيارة' });
     else { const days = Math.round((new Date(today) - new Date(recDate(last))) / 864e5); if (days > (S.settings.visitGap || 30)) items.push({ k: 'soon', d: recDate(last), t: `${t.name}: آخر زيارة قبل ${days} يومًا`, act: `newRecord('3-1',{teacher:'${t.id}'})`, btn: 'زيارة' }); }
   });
@@ -102,7 +102,7 @@ function reportMonthlyDlg() {
 }
 function reportMonthly(ym) {
   const from = ym + '-01', to = ym + '-31'; const inM = r => recDate(r) >= from && recDate(r) <= to;
-  const rs = S.records.filter(inM); const vs = rs.filter(r => r.tpl === '3-1'); const sc = rs.map(recScore).filter(x => x?.pct != null);
+  const rs = REC().filter(inM); const vs = rs.filter(r => r.tpl === '3-1'); const sc = rs.map(recScore).filter(x => x?.pct != null);
   const recs = allRecs(); const opened = recs.filter(x => inM(x.rec)); const closed = recs.filter(x => x.r.doneDate && x.r.doneDate >= from && x.r.doneDate <= to);
   const label = new Date(from + 'T12:00:00').toLocaleDateString('ar-SA-u-ca-gregory', { month: 'long', year: 'numeric' });
   let hij = ''; try { hij = new Date(ym + '-15T12:00:00').toLocaleDateString('ar-SA-u-ca-islamic-umalqura', { month: 'long', year: 'numeric' }); } catch (e) { }
@@ -156,33 +156,32 @@ function doPost(e) {
 }`;
 let syncTimer = null, syncBusy = false;
 function syncReady() { return S.settings.syncUrl && S.settings.syncKey; }
+const syncGetUrl = () => S.settings.syncUrl + (S.settings.syncUrl.includes('?') ? '&' : '?') + 'key=' + encodeURIComponent(S.settings.syncKey);
+async function syncFetchRemote() { const r = await fetch(syncGetUrl()); const j = await r.json(); if (!j.ok) throw new Error(j.error === 'key' ? 'كلمة السر غير صحيحة' : 'فشل'); return j.state; }
+function adoptState(st) { const keepCur = CUR?.id; S = Object.assign({ teachers: [], circles: [], students: [], records: [], recipients: [], deleted: {} }, st); if (keepCur) CUR = UOBJ(keepCur) || CUR; DB.set('state', S); }
 async function syncPush(silent) {
   if (!syncReady() || syncBusy) return false; syncBusy = true; setSyncBadge('⏳');
   try {
-    S.savedAt = new Date().toISOString();
-    const r = await fetch(S.settings.syncUrl, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ key: S.settings.syncKey, state: S }) });
+    let remote = null; try { remote = await syncFetchRemote(); } catch (e) { if (/كلمة السر/.test(e.message)) throw e; }
+    const merged = mergeStates(remote, S); merged.savedAt = new Date().toISOString();
+    const r = await fetch(S.settings.syncUrl, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ key: S.settings.syncKey, state: merged }) });
     const j = await r.json(); if (!j.ok) throw new Error(j.error || 'فشل');
-    S.settings.lastSync = j.at; DB.set('state', S); setSyncBadge('☁️✓'); if (!silent) toast('تم رفع البيانات إلى السحابة'); return true;
+    merged.settings.lastSync = j.at; adoptState(merged); if (!ED && !$('#modal').classList.contains('show')) render();
+    setSyncBadge('☁️✓'); if (!silent) toast('تمت المزامنة مع السحابة'); return true;
   } catch (e) { setSyncBadge('☁️✗'); if (!silent) toast('تعذرت المزامنة: ' + e.message, 4000); return false; } finally { syncBusy = false; }
 }
 async function syncPull(ask = true) {
   if (!syncReady()) return toast('أدخل رابط الخادم وكلمة السر أولًا');
   try {
-    setSyncBadge('⏳'); const r = await fetch(S.settings.syncUrl + (S.settings.syncUrl.includes('?') ? '&' : '?') + 'key=' + encodeURIComponent(S.settings.syncKey)); const j = await r.json();
-    if (!j.ok) throw new Error(j.error === 'key' ? 'كلمة السر غير صحيحة' : 'فشل');
-    const st = j.state; if (!st || !st.settings) { setSyncBadge('☁️'); return toast('لا توجد بيانات في السحابة بعد — استخدم «رفع»'); }
-    if (ask && !(await confirmBox(`بيانات السحابة: ${st.records?.length || 0} سجل، ${st.teachers?.length || 0} معلم، آخر حفظ ${st.savedAt ? new Date(st.savedAt).toLocaleString('ar-SA') : '—'}.\nستحل محل بيانات هذا الجهاز. متابعة؟`, 'جلب'))) { setSyncBadge('☁️'); return; }
-    const keep = { syncUrl: S.settings.syncUrl, syncKey: S.settings.syncKey, autoSync: S.settings.autoSync, pinHash: S.settings.pinHash };
-    S = Object.assign({ teachers: [], circles: [], students: [], records: [], recipients: [] }, st); S.settings = Object.assign(DEFAULT_SETTINGS(), st.settings, keep);
-    DB.set('state', S); render(); setSyncBadge('☁️✓'); toast('تم جلب البيانات من السحابة');
+    setSyncBadge('⏳'); const st = await syncFetchRemote();
+    if (!st || !st.settings) { setSyncBadge('☁️'); return toast('لا توجد بيانات في السحابة بعد — استخدم «رفع»'); }
+    adoptState(mergeStates(st, S)); applyPermClasses(); renderNav(); render(); setSyncBadge('☁️✓'); toast('تم جلب البيانات ودمجها');
   } catch (e) { setSyncBadge('☁️✗'); toast('تعذر الجلب: ' + e.message, 4000); }
 }
 async function syncAutoPull() {
-  if (!syncReady() || !S.settings.autoSync) return;
-  try { const r = await fetch(S.settings.syncUrl + (S.settings.syncUrl.includes('?') ? '&' : '?') + 'key=' + encodeURIComponent(S.settings.syncKey)); const j = await r.json(); const st = j.state;
-    if (j.ok && st?.savedAt && (!S.savedAt || st.savedAt > S.savedAt)) { const keep = { syncUrl: S.settings.syncUrl, syncKey: S.settings.syncKey, autoSync: S.settings.autoSync, pinHash: S.settings.pinHash }; S = Object.assign({ teachers: [], circles: [], students: [], records: [], recipients: [] }, st); S.settings = Object.assign(DEFAULT_SETTINGS(), st.settings, keep); DB.set('state', S); render(); toast('☁️ تم تحديث البيانات من جهاز آخر'); }
-    setSyncBadge('☁️✓');
-  } catch (e) { setSyncBadge('☁️✗'); }
+  if (!syncReady() || !S.settings.autoSync || syncBusy) return;
+  try { const st = await syncFetchRemote(); if (st?.settings && (st.savedAt || '') > (S.settings.lastSync || '')) { adoptState(mergeStates(st, S)); S.settings.lastSync = st.savedAt; if (!ED && !$('#modal').classList.contains('show')) { applyPermClasses(); render(); } } setSyncBadge('☁️✓'); }
+  catch (e) { setSyncBadge('☁️✗'); }
 }
 function scheduleSync() { if (!syncReady() || !S.settings.autoSync) return; clearTimeout(syncTimer); syncTimer = setTimeout(() => syncPush(true), 4000); }
 function setSyncBadge(t) { const b = $('#syncBadge'); if (b) { b.textContent = t; b.style.display = syncReady() ? '' : 'none'; } }
@@ -194,7 +193,7 @@ function syncSettingsCard() {
   <div class="fgrid"><div class="fld wide"><label>رابط خادم المزامنة (Apps Script /exec)</label><input dir="ltr" value="${esc(s.syncUrl || '')}" onchange="setS('syncUrl',this.value.trim());setSyncBadge('☁️')" placeholder="https://script.google.com/macros/s/.../exec"></div>
   <div class="fld"><label>كلمة السر (نفسها في الخادم)</label><input type="password" value="${esc(s.syncKey || '')}" onchange="setS('syncKey',this.value.trim())"></div>
   <label class="ck"><input type="checkbox" ${s.autoSync ? 'checked' : ''} onchange="setS('autoSync',this.checked)"> مزامنة تلقائية (رفع بعد كل حفظ وجلب عند الفتح)</label></div>
-  <div class="acts" style="margin-top:.6rem"><button class="btn" onclick="syncPush()">⬆️ رفع إلى السحابة</button><button class="btn ghost" onclick="syncPull()">⬇️ جلب من السحابة</button>${s.lastSync ? `<span class="muted small">آخر مزامنة: ${new Date(s.lastSync).toLocaleString('ar-SA')}</span>` : ''}</div>
+  <div class="acts" style="margin-top:.6rem"><button class="btn" onclick="syncPush()">🔄 مزامنة الآن</button><button class="btn ghost" onclick="syncPull()">⬇️ جلب ودمج من السحابة</button>${s.lastSync ? `<span class="muted small">آخر مزامنة: ${new Date(s.lastSync).toLocaleString('ar-SA')}</span>` : ''}</div>
   <details style="margin-top:.7rem"><summary><b>طريقة الإعداد (مرة واحدة — 3 دقائق)</b></summary><ol class="small"><li>من حساب المجمع على Google افتح <b>script.google.com</b> ← مشروع جديد.</li><li>الصق الكود التالي، وغيّر كلمة السر في السطر الثاني.</li><li>نشر ← نشر جديد ← النوع: تطبيق ويب ← التنفيذ باسم: <b>أنا</b> ← من يمكنه الوصول: <b>أي شخص</b> ← نشر، ثم وافق على الصلاحيات.</li><li>انسخ رابط تطبيق الويب (ينتهي بـ /exec) والصقه أعلاه مع كلمة السر، ثم اضغط «رفع إلى السحابة».</li><li>على الجهاز الآخر: أدخل الرابط وكلمة السر نفسيهما ثم «جلب من السحابة».</li></ol>
   <button class="btn sm ghost" onclick="copyScript()">📋 نسخ كود الخادم</button><textarea readonly rows="10" dir="ltr" style="font-family:monospace;font-size:.75rem;margin-top:.4rem">${esc(SYNC_SCRIPT)}</textarea></details></div>`;
 }

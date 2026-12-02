@@ -126,6 +126,9 @@ main#main{flex:1;padding:1.1rem;max-width:1300px;margin:0 auto;width:100%;min-wi
 .sigrow{display:flex;gap:1rem;flex-wrap:wrap;margin-bottom:.5rem}.sigbox{border:1px solid var(--bd);border-radius:10px;padding:.6rem;min-width:180px;display:flex;flex-direction:column;gap:.35rem;align-items:center;text-align:center}.sigbox img{height:60px;max-width:220px;object-fit:contain}
 .agenda .ag{display:flex;align-items:center;gap:.6rem;padding:.45rem .3rem;border-bottom:1px solid #f0f3f2}.agenda .agd{font-size:.75rem;font-weight:800;border-radius:6px;padding:.05rem .5rem;white-space:nowrap;background:#e6f1ee;color:var(--acc)}.agenda .late .agd{background:#fdecea;color:#c0392b}.agenda .today .agd{background:#fff3d6;color:#8a5a00}.agenda .agt{flex:1;font-size:.9rem}
 #lock{position:fixed;inset:0;z-index:99;background:linear-gradient(140deg,var(--acc),#06322b);display:none;align-items:center;justify-content:center;padding:1rem}#lock.show{display:flex}.lockbox{background:#fff;border-radius:18px;padding:1.6rem;width:100%;max-width:360px;text-align:center}.lockbox h2{margin:.4rem 0 0;font-size:1.15rem}
+.no-rec_delete .p-rec_delete,.no-people .p-people,.no-import .p-import,.no-send .p-send,.no-send #preview .btn.wa,.no-export #preview .edbar .btn:not(.wa):not(:first-child){display:none!important}
+.permgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:.35rem .8rem;background:#f7faf9;border-radius:10px;padding:.6rem}
+.ulist{display:flex;flex-direction:column;gap:.45rem;max-height:50vh;overflow:auto}.ubtn{display:flex;align-items:center;gap:.7rem;border:1px solid var(--bd);background:#fff;border-radius:12px;padding:.6rem .8rem;cursor:pointer;text-align:right;font:inherit}.ubtn:hover{border-color:var(--acc);background:#f3f9f7}.ubtn small{display:block;color:var(--mut);font-size:.78rem}.uav{width:38px;height:38px;border-radius:50%;background:var(--acc);color:#fff;display:inline-flex;align-items:center;justify-content:center;font-weight:800;flex-shrink:0}
 #modal{position:fixed;inset:0;z-index:70;background:rgba(15,30,27,.45);display:none;align-items:flex-start;justify-content:center;padding:4vh 1rem;overflow:auto}#modal.show{display:flex}
 .mbox{background:#fff;border-radius:16px;padding:1.2rem;width:100%;max-width:620px;box-shadow:0 10px 40px rgba(0,0,0,.25)}.mbox.wide{max-width:980px}.mbox h3{margin-top:0}
 .mbtns{display:flex;gap:.5rem;flex-wrap:wrap;margin-top:1rem;justify-content:flex-start}
@@ -164,6 +167,7 @@ details.crit{border:1px solid var(--bd);border-radius:10px;padding:.5rem .8rem;m
 <header class="top">
   <img id="brandR" class="lg" alt="جمعية تعلم">
   <div class="ttl"><h1 id="appTitle">سجل المتابعة الإشرافية</h1><div id="appSub"></div></div>
+  <span id="userBadge" title="حسابي" onclick="userMenu()" style="display:none;cursor:pointer;font-size:.85rem;background:rgba(255,255,255,.15);padding:.15rem .55rem;border-radius:8px;white-space:nowrap"></span>
   <span id="syncBadge" title="المزامنة" onclick="syncPush()" style="display:none;cursor:pointer;font-size:.85rem;background:rgba(255,255,255,.15);padding:.1rem .45rem;border-radius:8px">☁️</span>
   <img id="brandL" class="lg l" alt="مجمع ابن تيمية">
 </header>
@@ -180,7 +184,7 @@ details.crit{border:1px solid var(--bd);border-radius:10px;padding:.5rem .8rem;m
     <button class="btn ghost sm" onclick="edPreview()">🖨️ معاينة وطباعة</button>
     <button class="btn wa sm" onclick="edSend()">إرسال</button>
   </div>
-  <div id="edBody"><form id="edForm" onsubmit="return false"></form></div>
+  <div id="edBody"><div id="edRO" class="hintbar" style="display:none;max-width:1050px;margin:0 auto .8rem">🔒 هذا السجل للاطلاع فقط — أنشأه مشرف آخر ولا تملك صلاحية تعديله.</div><div id="edWho" class="muted small" style="max-width:1050px;margin:0 auto .5rem"></div><form id="edForm" onsubmit="return false"></form></div>
 </div>
 
 <div id="preview" class="overlay">

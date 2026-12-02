@@ -1,18 +1,18 @@
 /* ===================== الأوامر الصوتية والإملاء ===================== */
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-let REC = null;
+let SREC = null;
 function listen(onText, onInterim) {
   if (!SR) { toast('المتصفح لا يدعم التعرف على الصوت — استخدم Chrome أو Edge أو Safari الحديث', 4500); return; }
-  try { REC && REC.abort(); } catch (e) { }
-  REC = new SR(); REC.lang = 'ar-SA'; REC.interimResults = true; REC.continuous = false; REC.maxAlternatives = 1;
+  try { SREC && SREC.abort(); } catch (e) { }
+  SREC = new SR(); SREC.lang = 'ar-SA'; SREC.interimResults = true; SREC.continuous = false; SREC.maxAlternatives = 1;
   let final = '';
-  REC.onresult = e => { let inter = ''; for (let i = e.resultIndex; i < e.results.length; i++) { const t = e.results[i][0].transcript; if (e.results[i].isFinal) final += t; else inter += t; } onInterim && onInterim(final + inter); };
-  REC.onerror = e => { $('#vbar').classList.remove('show'); $$('.mic.on').forEach(m => m.classList.remove('on')); if (e.error === 'not-allowed' || e.error === 'service-not-allowed') toast('اسمح باستخدام الميكروفون من إعدادات المتصفح', 4000); else if (e.error !== 'aborted' && e.error !== 'no-speech') toast('تعذر الاستماع: ' + e.error); };
-  REC.onend = () => { $('#vbar').classList.remove('show'); $$('.mic.on').forEach(m => m.classList.remove('on')); if (final.trim()) onText(final.trim()); };
+  SREC.onresult = e => { let inter = ''; for (let i = e.resultIndex; i < e.results.length; i++) { const t = e.results[i][0].transcript; if (e.results[i].isFinal) final += t; else inter += t; } onInterim && onInterim(final + inter); };
+  SREC.onerror = e => { $('#vbar').classList.remove('show'); $$('.mic.on').forEach(m => m.classList.remove('on')); if (e.error === 'not-allowed' || e.error === 'service-not-allowed') toast('اسمح باستخدام الميكروفون من إعدادات المتصفح', 4000); else if (e.error !== 'aborted' && e.error !== 'no-speech') toast('تعذر الاستماع: ' + e.error); };
+  SREC.onend = () => { $('#vbar').classList.remove('show'); $$('.mic.on').forEach(m => m.classList.remove('on')); if (final.trim()) onText(final.trim()); };
   $('#vbar').classList.add('show'); $('#vtext').textContent = 'أستمع إليك…';
-  try { REC.start(); } catch (e) { toast('تعذر تشغيل الميكروفون'); }
+  try { SREC.start(); } catch (e) { toast('تعذر تشغيل الميكروفون'); }
 }
-function stopListen() { try { REC && REC.stop(); } catch (e) { } }
+function stopListen() { try { SREC && SREC.stop(); } catch (e) { } }
 
 /* إملاء في الحقل */
 document.addEventListener('click', e => {

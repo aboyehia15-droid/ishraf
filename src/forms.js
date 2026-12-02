@@ -59,9 +59,9 @@ function noorScore(row) { const vals = NOOR_COLS.map(c => row[c.k]).filter(v => 
 
 /* ===================== عناصر الإدخال ===================== */
 function optList(o, val, empty = '— اختر —') { return `<option value="">${empty}</option>` + o.map(x => `<option ${x === val ? 'selected' : ''}>${esc(x)}</option>`).join(''); }
-function teacherOpts(val) { return `<option value="">— اختر المعلم —</option>` + S.teachers.slice().sort((a, b) => a.name.localeCompare(b.name, 'ar')).map(t => `<option value="${t.id}" ${t.id === val ? 'selected' : ''}>${esc(t.name)}</option>`).join(''); }
-function circleOpts(val) { return `<option value="">— اختر الحلقة —</option>` + S.circles.map(c => `<option value="${c.id}" ${c.id === val ? 'selected' : ''}>${esc(c.name)}${c.ctype ? ' (' + c.ctype + ')' : ''}</option>`).join(''); }
-function studentOpts(val, cid) { const list = cid ? studentsOf(cid) : S.students; return `<option value="">— اختر الطالب —</option>` + list.map(s => `<option value="${s.id}" ${s.id === val ? 'selected' : ''}>${esc(s.name)}${!cid && s.circleId ? ' — ' + esc(cName(s.circleId)) : ''}</option>`).join(''); }
+function teacherOpts(val) { return `<option value="">— اختر المعلم —</option>` + visibleTeachers().slice().sort((a, b) => a.name.localeCompare(b.name, 'ar')).map(t => `<option value="${t.id}" ${t.id === val ? 'selected' : ''}>${esc(t.name)}</option>`).join(''); }
+function circleOpts(val) { return `<option value="">— اختر الحلقة —</option>` + visibleCircles().map(c => `<option value="${c.id}" ${c.id === val ? 'selected' : ''}>${esc(c.name)}${c.ctype ? ' (' + c.ctype + ')' : ''}</option>`).join(''); }
+function studentOpts(val, cid) { const list = cid ? studentsOf(cid) : visibleStudents(); return `<option value="">— اختر الطالب —</option>` + list.map(s => `<option value="${s.id}" ${s.id === val ? 'selected' : ''}>${esc(s.name)}${!cid && s.circleId ? ' — ' + esc(cName(s.circleId)) : ''}</option>`).join(''); }
 const MIC = '<button type="button" class="mic" title="إملاء صوتي" data-mic>🎤</button>';
 
 function fieldEdit(f, rec) {
@@ -80,7 +80,7 @@ function fieldEdit(f, rec) {
     case 'checks': { const arr = v || []; return `<div class="fld wide">${lab}<div class="checks">${f.o.map(o => `<label class="ck"><input type="checkbox" data-chk="${f.k}" value="${esc(o)}" ${arr.includes(o) ? 'checked' : ''}> ${esc(o)}</label>`).join('')}</div></div>`; }
     case 'circles': { const arr = v || []; return `<div class="fld wide">${lab}<div class="checks">${S.circles.length ? S.circles.map(c => `<label class="ck"><input type="checkbox" data-chk="${f.k}" value="${c.id}" ${arr.includes(c.id) ? 'checked' : ''}> ${esc(c.name)}</label>`).join('') : '<span class="muted">لا توجد حلقات مسجلة بعد</span>'}<label class="ck"><input type="checkbox" data-chkall="${f.k}"> الكل</label></div></div>`; }
     case 'recref': {
-      const list = S.records.filter(r => f.tpls.includes(r.tpl) && r.id !== rec.id && (!d.teacher || r.data.teacher === d.teacher)).sort((a, b) => recDate(b).localeCompare(recDate(a)));
+      const list = REC().filter(r => f.tpls.includes(r.tpl) && r.id !== rec.id && (!d.teacher || r.data.teacher === d.teacher)).sort((a, b) => recDate(b).localeCompare(recDate(a)));
       return `<div class="fld wide">${lab}<select data-f="${f.k}"><option value="">— اختر —</option>${list.map(r => `<option value="${r.id}" ${r.id === v ? 'selected' : ''}>${esc(recDate(r))} — ${esc(recTitle(r))}</option>`).join('')}</select></div>`;
     }
     case 'table': return `<div class="fld wide">${lab}<div data-wrap="${f.k}">${tableEdit(f, rec)}</div></div>`;
@@ -209,7 +209,7 @@ function followEdit(f, rec) {
 }
 function cmpEdit(f, rec) {
   const v = rec.data[f.k] = rec.data[f.k] || {}; const tid = rec.data.teacher;
-  const list = S.records.filter(r => r.id !== rec.id && (!tid || r.data.teacher === tid) && recScore(r)).sort((a, b) => recDate(a).localeCompare(recDate(b)));
+  const list = REC().filter(r => r.id !== rec.id && (!tid || r.data.teacher === tid) && recScore(r)).sort((a, b) => recDate(a).localeCompare(recDate(b)));
   const opts = val => `<option value="">— اختر —</option>` + list.map(r => `<option value="${r.id}" ${r.id === val ? 'selected' : ''}>${esc(recDate(r))} — ${esc(TPL[r.tpl].title)} (${round1(recScore(r).pct)}%)</option>`).join('');
   return `<div class="grid2"><div class="fld"><label>التقييم / الزيارة قبل</label><select data-cmp="${f.k}" data-c="before">${opts(v.before)}</select></div>
   <div class="fld"><label>التقييم / الزيارة بعد</label><select data-cmp="${f.k}" data-c="after">${opts(v.after)}</select></div></div>${cmpHTML(v)}`;
@@ -225,7 +225,7 @@ function cmpHTML(v) {
 function consistencyData(rec) {
   const d = rec.data; const map = { 'تقييم أداء المعلم (2-1)': '2-1', 'الزيارات الإشرافية (3-1)': '3-1', 'المتابعة الدورية (1-3)': '1-3' };
   const tpl = map[d.tpl] || '2-1';
-  const list = S.records.filter(r => r.tpl === tpl && r.data.teacher && (!d.from || recDate(r) >= d.from) && (!d.to || recDate(r) <= d.to));
+  const list = REC().filter(r => r.tpl === tpl && r.data.teacher && (!d.from || recDate(r) >= d.from) && (!d.to || recDate(r) <= d.to));
   const byT = {};
   list.forEach(r => { const sc = recScore(r); if (!sc || sc.pct == null) return; const t = r.data.teacher; (byT[t] = byT[t] || []).push({ r, sc }); });
   const domains = [...new Set(Object.values(byT).flat().flatMap(x => (x.sc.dom || []).filter(dd => dd.pct != null).map(dd => dd.name)))];
@@ -342,7 +342,7 @@ function recordDocBody(rec, blank = false) {
 }
 function signBlock(roles, rec, blank) {
   if (!roles || !roles.length) return '';
-  const nameFor = r => blank ? '' : r.startsWith('المشرف') ? S.settings.supervisor : r.startsWith('مدير') ? S.settings.director : r.startsWith('المعلم') ? tName(rec?.data?.teacher) : '';
+  const nameFor = r => blank ? '' : r.startsWith('المشرف') ? (rec?.createdByName || curName()) : r.startsWith('مدير') ? S.settings.director : r.startsWith('المعلم') ? tName(rec?.data?.teacher) : '';
   return `<table class="signs"><tr>${roles.map(r => { const sg = blank ? null : sigFor(r, rec); return `<td><div class="sr">${esc(r)}</div><div class="sn">الاسم: ${esc(nameFor(r)) || '..............................'}</div><div class="sn">التوقيع: ${sg ? `<br><img src="${sg}" height="55" style="height:55px">` : '..............................'}</div></td>`; }).join('')}</tr></table>`;
 }
 
@@ -363,6 +363,6 @@ function recordSummaryText(rec) {
   t.secs.forEach(s => s.f.forEach(f => { if (f.t === 'recs' && (d[f.k] || []).length) L.push(`\n📌 *${f.l}:*\n` + d[f.k].map((r, i) => `${i + 1}) ${r.obs ? r.obs + ' ← ' : ''}${r.text || ''}${r.due ? ' (حتى ' + fmtDate(r.due, false) + ')' : ''}${r.status ? ' [' + r.status + ']' : ''}`).join('\n')); }));
   if (d.msg) L.push(`\n${d.msg}`);
   if (d.parentMsg) L.push(`\n${d.parentMsg}`);
-  if (S.settings.supervisor) L.push(`\nالمشرف: ${S.settings.supervisor}`);
+  if (rec.createdByName || curName()) L.push(`\nالمشرف: ${rec.createdByName || curName()}`);
   return L.join('\n');
 }

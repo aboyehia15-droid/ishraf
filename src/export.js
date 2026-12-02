@@ -65,7 +65,7 @@ function openPreview(o) {
   $('#printStyle').textContent = `@page{size:A4 ${o.landscape ? 'landscape' : 'portrait'};margin:12mm}`;
 }
 function closePreview() { $('#preview').classList.remove('show'); document.body.classList.remove('noscroll'); }
-function doPrint() { window.print(); }
+function doPrint() { if (!need('export')) return; window.print(); }
 
 /* ===================== وورد (MHTML يفتح في Word مع الصور والاتجاه) ===================== */
 function qpEncode(str) {
@@ -103,7 +103,7 @@ table{mso-table-dir:bidi}.dhead td.hc,.dhead td.hc div{text-align:center}.doc-ti
   mh += `\r\n--${B}--\r\n`;
   return new Blob([mh], { type: 'application/msword' });
 }
-async function exportWord(o) { toast('جارٍ إنشاء ملف Word…'); try { downloadBlob(await docxBlob(o.body, o.title, o.landscape), safeName(o.title) + '.docx'); toast('تم إنشاء ملف Word'); } catch (e) { console.error(e); downloadBlob(wordBlob(o.body, o.title, o.landscape), safeName(o.title) + '.doc'); toast('تم إنشاء ملف Word (صيغة متوافقة)'); } }
+async function exportWord(o) { if (!need('export')) return; toast('جارٍ إنشاء ملف Word…'); try { downloadBlob(await docxBlob(o.body, o.title, o.landscape), safeName(o.title) + '.docx'); toast('تم إنشاء ملف Word'); } catch (e) { console.error(e); downloadBlob(wordBlob(o.body, o.title, o.landscape), safeName(o.title) + '.doc'); toast('تم إنشاء ملف Word (صيغة متوافقة)'); } }
 
 /* ===================== PDF ===================== */
 let h2pLoading = null;
@@ -122,7 +122,7 @@ async function pdfBlob(o) {
     return await window.html2pdf().set({ margin: [8, 8, 10, 8], image: { type: 'jpeg', quality: 0.95 }, html2canvas: { scale: 2, useCORS: true, backgroundColor: '#fff' }, jsPDF: { unit: 'mm', format: 'a4', orientation: o.landscape ? 'landscape' : 'portrait' }, pagebreak: { mode: ['css', 'legacy'], avoid: ['tr', '.rt-keep', 'figure'] } }).from(holder.firstElementChild.nextElementSibling).outputPdf('blob');
   } catch (e) { console.error(e); return null; } finally { holder.remove(); }
 }
-async function exportPDF(o) {
+async function exportPDF(o) { if (!need('export')) return;
   toast('جارٍ إنشاء PDF…');
   const b = await pdfBlob(o);
   if (b) { downloadBlob(b, safeName(o.title) + '.pdf'); toast('تم إنشاء PDF'); }
@@ -138,6 +138,7 @@ function intlPhone(p) {
   return d;
 }
 function openSend(o) {
+  if (!need('send')) return;
   // o: {title, body, landscape, text, suggest:[{name,phone,email}]}
   PV = Object.assign(PV || {}, o);
   const sugg = (o.suggest || []).filter(x => x && (x.phone || x.email));
@@ -194,19 +195,19 @@ function logSend(sel, via, fmt) {
 }
 
 /* ===================== تصدير إكسل ===================== */
-function exportExcel(sheets, name) { downloadBlob(xlsxBlob(sheets), safeName(name) + '.xlsx'); toast('تم تصدير ملف Excel'); }
+function exportExcel(sheets, name) { if (!need('export')) return; downloadBlob(xlsxBlob(sheets), safeName(name) + '.xlsx'); toast('تم تصدير ملف Excel'); }
 function sheetTeachers() { return { name: 'المعلمون', rows: [['اسم المعلم', 'الجوال', 'البريد', 'المؤهل', 'التخصص', 'الإجازة/السند', 'المحفوظ', 'رقم الهوية', 'الجنسية', 'تاريخ التعيين', 'الحلقات', 'ملاحظات'], ...S.teachers.map(t => [t.name, t.phone, t.email, t.qual, t.spec, t.ijaza, t.memo, t.idno, t.nat, t.hire, circlesOfTeacher(t.id).map(c => c.name).join('، '), t.notes])] }; }
 function sheetCircles() { return { name: 'الحلقات', rows: [['اسم الحلقة', 'النوع', 'المسار', 'المعلم', 'الفترة', 'المكان', 'عدد الطلاب', 'ملاحظات'], ...S.circles.map(c => [c.name, c.ctype, c.track, tName(c.teacherId), c.period, c.place, studentsOf(c.id).length, c.notes])] }; }
 function sheetStudents(list = S.students) { return { name: 'الطلاب', rows: [['اسم الطالب', 'الحلقة', 'المعلم', 'المسار', 'المستوى', 'المحفوظ', 'العمر', 'تاريخ الميلاد', 'ولي الأمر', 'جوال ولي الأمر', 'رقم الهوية', 'الجنسية', 'المدرسة/الصف', 'آخر تقييم', 'ملاحظات'], ...list.map(s => { const lr = lastStudentScore(s.id); return [s.name, cName(s.circleId), tName(C(s.circleId)?.teacherId), s.track, s.level, s.memo, s.age, s.birth, s.guardian, s.phone, s.idno, s.nat, s.school, lr != null ? round1(lr) : '', s.notes]; })] }; }
-function sheetRecords(list = S.records) { return { name: 'السجلات', rows: [['التاريخ', 'البند', 'النموذج', 'المعلم', 'الحلقة', 'الطالب', 'النسبة', 'التقدير', 'الحالة', 'نقاط القوة', 'جوانب التحسين'], ...list.slice().sort((a, b) => recDate(a).localeCompare(recDate(b))).map(r => { const sc = recScore(r); const t = TPL[r.tpl]; return [recDate(r), t.b ? `${t.b}- ${BND_NAMES[t.b]}` : BND_NAMES[0], t.title, tName(r.data.teacher), cName(r.data.circle), sName(r.data.student), sc?.pct != null ? round1(sc.pct) : '', sc?.grade?.l || '', r.status || '', r.data.strengths || '', r.data.improve || '']; })] }; }
+function sheetRecords(list = REC()) { return { name: 'السجلات', rows: [['التاريخ', 'البند', 'النموذج', 'المعلم', 'الحلقة', 'الطالب', 'النسبة', 'التقدير', 'الحالة', 'نقاط القوة', 'جوانب التحسين'], ...list.slice().sort((a, b) => recDate(a).localeCompare(recDate(b))).map(r => { const sc = recScore(r); const t = TPL[r.tpl]; return [recDate(r), t.b ? `${t.b}- ${BND_NAMES[t.b]}` : BND_NAMES[0], t.title, tName(r.data.teacher), cName(r.data.circle), sName(r.data.student), sc?.pct != null ? round1(sc.pct) : '', sc?.grade?.l || '', r.status || '', r.data.strengths || '', r.data.improve || '']; })] }; }
 function sheetRecs() { return { name: 'متابعة التوصيات', rows: [['تاريخ السجل', 'النموذج', 'المعلم', 'الحلقة', 'الملاحظة', 'التوصية / الإجراء', 'المسؤول', 'الاستحقاق', 'الحالة', 'تاريخ المعالجة', 'الدليل'], ...allRecs().map(x => [recDate(x.rec), TPL[x.rec.tpl].title, tName(x.rec.data.teacher), cName(x.rec.data.circle), x.r.obs || '', x.r.text || '', x.r.owner || '', x.r.due || '', x.r.status || 'جديدة', x.r.doneDate || '', x.r.proof || ''])] }; }
 function sheetMatrix() {
-  const evs = S.records.filter(r => ['2-1', '3-1', '1-3', '1-5'].includes(r.tpl));
+  const evs = REC().filter(r => ['2-1', '3-1', '1-3', '1-5'].includes(r.tpl));
   const rows = [['التاريخ', 'النموذج', 'المعلم', 'الحلقة', 'المحور', 'المعيار', 'الدرجة', 'الشاهد']];
   evs.forEach(r => { const v = r.data.rating; if (!v?.snap) return; v.snap.forEach((d, di) => { if (v.pick && !v.pick.includes(di)) return; d.items.forEach((it, ii) => { const s = v.scores[`${di}-${ii}`]; if (s == null) return; rows.push([recDate(r), TPL[r.tpl].title, tName(r.data.teacher), cName(r.data.circle), d.name, it, s === 'na' ? 'لا ينطبق' : s, v.ev[`${di}-${ii}`] || '']); }); }); });
   return { name: 'درجات المعايير', rows };
 }
-function exportAll() { exportExcel([sheetTeachers(), sheetCircles(), sheetStudents(), sheetRecords(), sheetRecs(), sheetMatrix()], 'بيانات المتابعة الإشرافية ' + todayISO()); }
+function exportAll() { if (!need('export')) return; exportExcel([sheetTeachers(), sheetCircles(), sheetStudents(), sheetRecords(), sheetRecs(), sheetMatrix()], 'بيانات المتابعة الإشرافية ' + todayISO()); }
 function recordToSheets(rec) {
   const t = TPL[rec.tpl]; const out = []; const info = [['البيان', 'القيمة']];
   t.secs.forEach(s => s.f.forEach(f => {

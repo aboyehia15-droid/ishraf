@@ -30,10 +30,10 @@ function reportPortfolioDlg() {
   <div class="mbtns"><button class="btn" onclick="reportPortfolio({b:$$('input[name=pb]:checked').map(x=>+x.value),only:$('#pOnly').checked,imgs:$('#pImgs').checked,full:$('#pFull').checked});closeModal()">إنشاء</button><button class="btn ghost" onclick="closeModal()">إلغاء</button></div>`);
 }
 function reportPortfolio(o = { b: [1, 2, 3, 4, 5], only: false, imgs: true, full: true }) {
-  const recs = S.records.filter(r => inRange(r) && (!o.only || r.status === 'معتمد') && o.b.includes(TPL[r.tpl].b)).sort((a, b) => TPL[a.tpl].b - TPL[b.tpl].b || a.tpl.localeCompare(b.tpl) || recDate(a).localeCompare(recDate(b)));
+  const recs = REC().filter(r => inRange(r) && (!o.only || r.status === 'معتمد') && o.b.includes(TPL[r.tpl].b)).sort((a, b) => TPL[a.tpl].b - TPL[b.tpl].b || a.tpl.localeCompare(b.tpl) || recDate(a).localeCompare(recDate(b)));
   const evs = BNOD.flatMap(b => b.ev); const covered = evs.filter(e => evCount(e).ok).length;
   let h = `<div class="cover"><div class="ct">سجل المتابعة الإشرافية</div><div class="cs">${esc(S.settings.orgLeft)}</div><div class="cs">${esc(S.settings.orgRight)}</div><div class="cs">العام الدراسي ${esc(S.settings.year)} ${esc(S.settings.term || '')}</div>${rangeTxt() ? `<div class="cs">${rangeTxt()}</div>` : ''}<div class="cs" style="margin-top:30px">المشرف: <b>${esc(S.settings.supervisor || '..............................')}</b></div>
-  <div class="kpis" style="margin-top:30px"><div><b>${S.teachers.length}</b>معلم</div><div><b>${S.circles.length}</b>حلقة</div><div><b>${S.students.length}</b>طالب</div><div><b>${S.records.filter(r => r.tpl === '3-1').length}</b>زيارة</div><div><b>${recs.length}</b>سجل وشاهد</div><div><b>${Math.round(covered / evs.length * 100)}%</b>اكتمال الشواهد</div></div></div>
+  <div class="kpis" style="margin-top:30px"><div><b>${S.teachers.length}</b>معلم</div><div><b>${S.circles.length}</b>حلقة</div><div><b>${S.students.length}</b>طالب</div><div><b>${REC().filter(r => r.tpl === '3-1').length}</b>زيارة</div><div><b>${recs.length}</b>سجل وشاهد</div><div><b>${Math.round(covered / evs.length * 100)}%</b>اكتمال الشواهد</div></div></div>
   <div class="pbreak"></div><div class="doc-title">بنود السجل وشواهده</div>
   <table class="dtbl"><thead><tr><th class="n">م</th><th style="width:22%">البند</th><th>الشواهد</th><th style="width:13%">عدد السجلات</th><th style="width:9%">الحالة</th></tr></thead><tbody>
   ${BNOD.map(b => `${b.ev.map((e, i) => { const c = evCount(e); return `<tr>${i === 0 ? `<td class="n" rowspan="${b.ev.length}"><b>${b.n}</b></td><td rowspan="${b.ev.length}"><b>${esc(b.title)}</b>${b.example ? `<div class="small">${esc(b.example)}</div>` : ''}</td>` : ''}<td>• ${esc(e.t)}</td><td style="text-align:center">${e.tpl[0] === '@recs' ? `${c.n} من ${c.of} عولجت` : c.n}</td><td style="text-align:center">${c.ok ? '✔ مستوفى' : '—'}</td></tr>`; }).join('')}`).join('')}
@@ -60,7 +60,7 @@ function svgLine(points, w = 640, h = 170) {
 function freqLines(texts) { const m = {}; texts.forEach(t => splitLines(t).forEach(l => { const k = norm(l); m[k] = m[k] || { t: l, n: 0 }; m[k].n++; })); return Object.values(m).sort((a, b) => b.n - a.n).slice(0, 8); }
 function reportTeacher(tid) {
   const t = T(tid); if (!t) return;
-  const rs = S.records.filter(r => r.data.teacher === tid && inRange(r)).sort((a, b) => recDate(a).localeCompare(recDate(b)));
+  const rs = REC().filter(r => r.data.teacher === tid && inRange(r)).sort((a, b) => recDate(a).localeCompare(recDate(b)));
   const scored = rs.filter(r => recScore(r)?.pct != null);
   const recs = allRecs().filter(x => x.rec.data.teacher === tid && inRange(x.rec));
   const last = scored.filter(r => r.data.rating?.snap).slice(-1)[0];
@@ -88,7 +88,7 @@ function reportStudents(cid) {
   showReport({ title: 'تقرير مستويات الطلاب' + (cid ? ' — ' + cName(cid) : ''), landscape: true, body: `<div class="doc-title">كشف مستويات الطلاب${cid ? ' — ' + esc(cName(cid)) : ''}</div><div class="kpis"><div><b>${list.length}</b>طالب</div><div><b>${list.filter(s => lastStudentScore(s.id) != null).length}</b>مقيَّم</div><div><b>${list.filter(s => (lastStudentScore(s.id) ?? -1) >= S.settings.deduct.pass).length}</b>مجتاز</div></div>${levelDist(list)}${studentsTableHTML(list)}`, excel: () => [sheetStudents(list)] });
 }
 function reportCircle(cid) {
-  const c = C(cid); if (!c) return; const st = studentsOf(cid); const rs = S.records.filter(r => r.data.circle === cid && inRange(r)).sort((a, b) => recDate(a).localeCompare(recDate(b)));
+  const c = C(cid); if (!c) return; const st = studentsOf(cid); const rs = REC().filter(r => r.data.circle === cid && inRange(r)).sort((a, b) => recDate(a).localeCompare(recDate(b)));
   const smp = rs.filter(r => r.tpl === 'S-1' || r.tpl === 'S-2' || r.tpl === '3-1').filter(r => (r.data.sample || r.data.noor || []).length);
   let h = `<div class="doc-title">تقرير الحلقة: ${esc(c.name)}</div><table class="dtbl info"><tr><th>المعلم</th><td>${esc(tName(c.teacherId))}</td><th>النوع</th><td>${esc(c.ctype || '')}</td></tr><tr><th>المسار</th><td>${esc(c.track || '')}</td><th>الفترة / المكان</th><td>${esc([c.period, c.place].filter(Boolean).join(' — '))}</td></tr></table>
   <div class="kpis"><div><b>${st.length}</b>طالب</div><div><b>${rs.filter(r => r.tpl === '3-1').length}</b>زيارة</div><div><b>${smp.length}</b>سبر / تقييم طلاب</div></div>`;
@@ -101,14 +101,14 @@ function reportCircle(cid) {
 
 /* ---------- الزيارات / المقارنة / الاستبانة / الإحصاء ---------- */
 function reportVisits() {
-  const vs = S.records.filter(r => r.tpl === '3-1' && inRange(r)).sort((a, b) => recDate(a).localeCompare(recDate(b)));
+  const vs = REC().filter(r => r.tpl === '3-1' && inRange(r)).sort((a, b) => recDate(a).localeCompare(recDate(b)));
   const byType = {}; vs.forEach(v => byType[v.data.type || 'غير محدد'] = (byType[v.data.type || 'غير محدد'] || 0) + 1);
   showReport({ title: 'تقرير الزيارات الإشرافية المنفذة', landscape: true, body: `<div class="doc-title">الزيارات الإشرافية المنفذة</div>${rangeTxt() ? `<div class="doc-sub">${rangeTxt()}</div>` : ''}<div class="kpis"><div><b>${vs.length}</b>زيارة</div>${Object.entries(byType).map(([k, n]) => `<div><b>${n}</b>${esc(k)}</div>`).join('')}</div>
   <table class="dtbl"><thead><tr><th class="n">م</th><th>التاريخ</th><th>اليوم</th><th>المعلم</th><th>الحلقة</th><th>النوع</th><th>الهدف</th><th>الحضور</th><th>النتيجة</th><th>التوصيات</th></tr></thead><tbody>${vs.map((v, i) => { const sc = recScore(v); return `<tr><td class="n">${i + 1}</td><td>${fmtDate(recDate(v), false)}</td><td>${dayName(recDate(v))}</td><td>${esc(tName(v.data.teacher))}</td><td>${esc(cName(v.data.circle))}</td><td>${esc(v.data.type || '')}</td><td>${nl2br(v.data.goal || '')}</td><td>${v.data.attp != null && v.data.attp !== '' ? v.data.attp + '%' : ''}</td><td>${sc?.pct != null ? round1(sc.pct) + '%' : ''}</td><td>${(v.data.recs || []).length}</td></tr>`; }).join('') || '<tr><td colspan="10">—</td></tr>'}</tbody></table>`, excel: () => [sheetRecords(vs)] });
 }
 function reportCompare() { const fake = { data: { from: FIL.rf, to: FIL.rt, tpl: 'تقييم أداء المعلم (2-1)' } }; const fake2 = { data: { from: FIL.rf, to: FIL.rt, tpl: 'الزيارات الإشرافية (3-1)' } }; showReport({ title: 'مقارنة المعلمين وتطبيق المعايير الموحدة', landscape: true, body: `<div class="doc-title">مقارنة المعلمين وتطبيق المعايير الموحدة</div><div class="dsec"><div class="dsec-t">تقييمات الأداء (2-1)</div>${consistencyHTML(fake)}</div><div class="dsec"><div class="dsec-t">الزيارات الإشرافية (3-1)</div>${consistencyHTML(fake2)}</div>`, excel: () => [sheetMatrix()] }); }
 function reportSatisfaction() {
-  const rs = S.records.filter(r => r.tpl === '5-4' && inRange(r) && r.data.rating?.snap);
+  const rs = REC().filter(r => r.tpl === '5-4' && inRange(r) && r.data.rating?.snap);
   if (!rs.length) return toast('لا توجد استبانات مسجلة بعد');
   const snap = rs[rs.length - 1].data.rating.snap; let tot = 0, cnt = 0;
   let rows = ''; snap.forEach((d, di) => { rows += `<tr class="dom"><td colspan="4"><b>${esc(d.name)}</b></td></tr>`; d.items.forEach((it, ii) => { const vals = rs.map(r => r.data.rating.scores[`${di}-${ii}`]).filter(v => typeof v === 'number'); const avg = vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null; if (avg != null) { tot += avg; cnt++; } rows += `<tr><td>${esc(it)}</td><td>${vals.length}</td><td>${avg != null ? round1(avg) + ' / 4' : '—'}</td><td>${avg != null ? Math.round(avg / 4 * 100) + '%' : ''}</td></tr>`; }); });
@@ -116,7 +116,7 @@ function reportSatisfaction() {
   showReport({ title: 'نتائج استبانة رأي المعلمين في الأداء الإشرافي', body: `<div class="doc-title">نتائج استبانة رأي المعلمين في الأداء الإشرافي</div><div class="kpis"><div><b>${rs.length}</b>استجابة</div><div><b>${cnt ? Math.round(tot / cnt / 4 * 100) : 0}%</b>نسبة الرضا العامة</div></div><table class="dtbl rating"><thead><tr><th>العبارة</th><th>عدد الاستجابات</th><th>المتوسط</th><th>النسبة</th></tr></thead><tbody>${rows}</tbody></table>${sug.length ? `<div class="dlabel">مقترحات المعلمين</div><div class="dtext">${sug.map(s => '• ' + esc(s)).join('<br>')}</div>` : ''}` });
 }
 function reportStats() {
-  const recs = S.records.filter(inRange); const sc = recs.map(recScore).filter(x => x?.pct != null);
+  const recs = REC().filter(inRange); const sc = recs.map(recScore).filter(x => x?.pct != null);
   const byB = [1, 2, 3, 4, 5, 0].map(b => [b, recs.filter(r => TPL[r.tpl].b === b).length]);
   const byTpl = TEMPLATES.map(t => [t, recs.filter(r => r.tpl === t.id).length]).filter(x => x[1]);
   const kib = S.circles.filter(c => c.ctype === 'كبار').length, sig = S.circles.filter(c => c.ctype === 'صغار').length;
