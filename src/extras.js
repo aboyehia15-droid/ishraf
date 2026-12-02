@@ -64,7 +64,7 @@ function signsEditor() {
   <p class="muted small">يمكن للمعلم التوقيع على جوالك مباشرة بعد الزيارة. توقيعك وتوقيع المدير يُدرجان تلقائيًا إن فعّلت ذلك من الإعدادات.</p></section>`;
 }
 async function doSign(role) { const s = await signPad('توقيع: ' + role + (role.startsWith('المعلم') && ED.rec.data.teacher ? ' — ' + tName(ED.rec.data.teacher) : '')); if (!s) return; ED.rec.signs = ED.rec.signs || {}; ED.rec.signs[role] = s; ED.rec.signedAt = ED.rec.signedAt || {}; ED.rec.signedAt[role] = new Date().toISOString(); ED.dirty = true; renderEditor(); toast('تم التوقيع'); }
-async function setSig(k) { const s = await signPad(k === 'sigSup' ? 'توقيع المشرف' : 'توقيع مدير المجمع'); if (!s) return; S.settings[k] = s; persist(); render(); }
+async function setSig(k) { if (!need('settings')) return; const s = await signPad(k === 'sigSup' ? 'توقيع المشرف' : 'توقيع مدير المجمع'); if (!s) return; audit('تعديل', 'إعدادات', SETTING_LABELS[k]); S.settings._at = new Date().toISOString(); S.settings[k] = s; persist(); render(); }
 
 /* ===================== أجندة الأسبوع ===================== */
 function agendaItems() {
@@ -158,7 +158,7 @@ let syncTimer = null, syncBusy = false;
 function syncReady() { return S.settings.syncUrl && S.settings.syncKey; }
 const syncGetUrl = () => S.settings.syncUrl + (S.settings.syncUrl.includes('?') ? '&' : '?') + 'key=' + encodeURIComponent(S.settings.syncKey);
 async function syncFetchRemote() { const r = await fetch(syncGetUrl()); const j = await r.json(); if (!j.ok) throw new Error(j.error === 'key' ? 'كلمة السر غير صحيحة' : 'فشل'); return j.state; }
-function adoptState(st) { const keepCur = CUR?.id; S = Object.assign({ teachers: [], circles: [], students: [], records: [], recipients: [], deleted: {} }, st); if (keepCur) CUR = UOBJ(keepCur) || CUR; DB.set('state', S); }
+function adoptState(st) { const keepCur = CUR?.id; S = Object.assign({ teachers: [], circles: [], students: [], records: [], recipients: [], deleted: {}, audit: [] }, st); if (keepCur) CUR = UOBJ(keepCur) || CUR; DB.set('state', S); }
 async function syncPush(silent) {
   if (!syncReady() || syncBusy) return false; syncBusy = true; setSyncBadge('⏳');
   try {

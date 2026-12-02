@@ -65,7 +65,7 @@ function openPreview(o) {
   $('#printStyle').textContent = `@page{size:A4 ${o.landscape ? 'landscape' : 'portrait'};margin:12mm}`;
 }
 function closePreview() { $('#preview').classList.remove('show'); document.body.classList.remove('noscroll'); }
-function doPrint() { if (!need('export')) return; window.print(); }
+function doPrint() { if (!need('export')) return; if (PV) { audit('طباعة', PV.recId ? 'سجل' : 'تقرير', PV.title, '', PV.recId || ''); persist(); } window.print(); }
 
 /* ===================== وورد (MHTML يفتح في Word مع الصور والاتجاه) ===================== */
 function qpEncode(str) {
@@ -103,7 +103,7 @@ table{mso-table-dir:bidi}.dhead td.hc,.dhead td.hc div{text-align:center}.doc-ti
   mh += `\r\n--${B}--\r\n`;
   return new Blob([mh], { type: 'application/msword' });
 }
-async function exportWord(o) { if (!need('export')) return; toast('جارٍ إنشاء ملف Word…'); try { downloadBlob(await docxBlob(o.body, o.title, o.landscape), safeName(o.title) + '.docx'); toast('تم إنشاء ملف Word'); } catch (e) { console.error(e); downloadBlob(wordBlob(o.body, o.title, o.landscape), safeName(o.title) + '.doc'); toast('تم إنشاء ملف Word (صيغة متوافقة)'); } }
+async function exportWord(o) { if (!need('export')) return; audit('تصدير', o.recId ? 'سجل' : 'تقرير', o.title, 'Word', o.recId || ''); persist(); toast('جارٍ إنشاء ملف Word…'); try { downloadBlob(await docxBlob(o.body, o.title, o.landscape), safeName(o.title) + '.docx'); toast('تم إنشاء ملف Word'); } catch (e) { console.error(e); downloadBlob(wordBlob(o.body, o.title, o.landscape), safeName(o.title) + '.doc'); toast('تم إنشاء ملف Word (صيغة متوافقة)'); } }
 
 /* ===================== PDF ===================== */
 let h2pLoading = null;
@@ -122,7 +122,7 @@ async function pdfBlob(o) {
     return await window.html2pdf().set({ margin: [8, 8, 10, 8], image: { type: 'jpeg', quality: 0.95 }, html2canvas: { scale: 2, useCORS: true, backgroundColor: '#fff' }, jsPDF: { unit: 'mm', format: 'a4', orientation: o.landscape ? 'landscape' : 'portrait' }, pagebreak: { mode: ['css', 'legacy'], avoid: ['tr', '.rt-keep', 'figure'] } }).from(holder.firstElementChild.nextElementSibling).outputPdf('blob');
   } catch (e) { console.error(e); return null; } finally { holder.remove(); }
 }
-async function exportPDF(o) { if (!need('export')) return;
+async function exportPDF(o) { if (!need('export')) return; audit('تصدير', o.recId ? 'سجل' : 'تقرير', o.title, 'PDF', o.recId || ''); persist();
   toast('جارٍ إنشاء PDF…');
   const b = await pdfBlob(o);
   if (b) { downloadBlob(b, safeName(o.title) + '.pdf'); toast('تم إنشاء PDF'); }
@@ -190,12 +190,13 @@ async function sendGo(via) {
   logSend(sel, via, fmt);
 }
 function logSend(sel, via, fmt) {
+  audit('إرسال', PV?.recId ? 'سجل' : 'تقرير', PV?.title || '', `${via === 'wa' ? 'واتساب' : via === 'mail' ? 'بريد' : 'مشاركة'} (${fmt}) إلى: ${sel.map(x => x.name).join('، ') || '—'}`, PV?.recId || ''); persist();
   if (!PV || !PV.recId) return; const r = R(PV.recId); if (!r) return;
   (r.sent = r.sent || []).push({ at: new Date().toISOString(), via, fmt, to: sel.map(x => x.name).join('، ') }); persist();
 }
 
 /* ===================== تصدير إكسل ===================== */
-function exportExcel(sheets, name) { if (!need('export')) return; downloadBlob(xlsxBlob(sheets), safeName(name) + '.xlsx'); toast('تم تصدير ملف Excel'); }
+function exportExcel(sheets, name) { if (!need('export')) return; audit('تصدير', 'Excel', name, ''); persist(); downloadBlob(xlsxBlob(sheets), safeName(name) + '.xlsx'); toast('تم تصدير ملف Excel'); }
 function sheetTeachers() { return { name: 'المعلمون', rows: [['اسم المعلم', 'الجوال', 'البريد', 'المؤهل', 'التخصص', 'الإجازة/السند', 'المحفوظ', 'رقم الهوية', 'الجنسية', 'تاريخ التعيين', 'الحلقات', 'ملاحظات'], ...S.teachers.map(t => [t.name, t.phone, t.email, t.qual, t.spec, t.ijaza, t.memo, t.idno, t.nat, t.hire, circlesOfTeacher(t.id).map(c => c.name).join('، '), t.notes])] }; }
 function sheetCircles() { return { name: 'الحلقات', rows: [['اسم الحلقة', 'النوع', 'المسار', 'المعلم', 'الفترة', 'المكان', 'عدد الطلاب', 'ملاحظات'], ...S.circles.map(c => [c.name, c.ctype, c.track, tName(c.teacherId), c.period, c.place, studentsOf(c.id).length, c.notes])] }; }
 function sheetStudents(list = S.students) { return { name: 'الطلاب', rows: [['اسم الطالب', 'الحلقة', 'المعلم', 'المسار', 'المستوى', 'المحفوظ', 'العمر', 'تاريخ الميلاد', 'ولي الأمر', 'جوال ولي الأمر', 'رقم الهوية', 'الجنسية', 'المدرسة/الصف', 'آخر تقييم', 'ملاحظات'], ...list.map(s => { const lr = lastStudentScore(s.id); return [s.name, cName(s.circleId), tName(C(s.circleId)?.teacherId), s.track, s.level, s.memo, s.age, s.birth, s.guardian, s.phone, s.idno, s.nat, s.school, lr != null ? round1(lr) : '', s.notes]; })] }; }

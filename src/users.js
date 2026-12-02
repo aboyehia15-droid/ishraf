@@ -11,13 +11,14 @@ const PERMS = [
   ['export', 'الطباعة والتقارير والتصدير (Word / PDF / Excel)'],
   ['send', 'الإرسال بالواتساب والبريد'],
   ['settings', 'الإعدادات والمعايير والشعارات والنسخ الاحتياطي'],
-  ['users', 'إدارة المستخدمين والصلاحيات']
+  ['users', 'إدارة المستخدمين والصلاحيات'],
+  ['audit', 'عرض سجل العمليات (من أضاف وعدّل وحذف ومتى)']
 ];
 const ROLES = {
   'مدير النظام': PERMS.map(p => p[0]),
   'مشرف عام': PERMS.map(p => p[0]).filter(p => p !== 'users' && p !== 'settings'),
+  'مدير المجمع (اطلاع واعتماد)': ['view_all', 'rec_approve', 'export', 'send', 'audit'],
   'مشرف': ['rec_add', 'rec_approve', 'recs_update', 'export', 'send'],
-  'مدير المجمع (اطلاع واعتماد)': ['view_all', 'rec_approve', 'export', 'send'],
   'مدخل بيانات': ['people', 'import'],
   'مخصص': []
 };
@@ -55,7 +56,7 @@ function loginScreen() {
       if (!sel) { $$('.ubtn', d).forEach(b => b.onclick = () => draw(users.find(u => u.id === b.dataset.u))); return; }
       setTimeout(() => $('#pinIn').focus(), 80);
       const go = async () => {
-        if (await hashPin($('#pinIn').value) === sel.pinHash) { CUR = sel; if ($('#pinRem').checked) DB.set('session', { id: sel.id, at: Date.now() }); d.classList.remove('show'); sel.lastLogin = new Date().toISOString(); res(); }
+        if (await hashPin($('#pinIn').value) === sel.pinHash) { CUR = sel; audit('دخول', 'جلسة', sel.name, navigator.userAgent.match(/(iPhone|iPad|Android|Windows|Mac)/)?.[0] || ''); persist(); if ($('#pinRem').checked) DB.set('session', { id: sel.id, at: Date.now() }); d.classList.remove('show'); sel.lastLogin = new Date().toISOString(); res(); }
         else { $('#pinErr').textContent = 'رمز غير صحيح'; $('#pinIn').value = ''; }
       };
       $('#pinGo').onclick = go; $('#pinIn').onkeydown = e => { if (e.key === 'Enter') go(); }; $('#pinBack').onclick = () => draw(null);
@@ -68,7 +69,7 @@ async function startSession() {
   const ses = await DB.get('session'); const u = ses && UOBJ(ses.id);
   if (u && u.active !== false && ses.at > Date.now() - 30 * 864e5) CUR = u; else await loginScreen();
 }
-async function logout() { await DB.set('session', null); CUR = null; closeModal(); await loginScreen(); afterLogin(); }
+async function logout() { audit('خروج', 'جلسة', CUR?.name || ''); persist(); await DB.set('session', null); CUR = null; closeModal(); await loginScreen(); afterLogin(); }
 function afterLogin() { applyPermClasses(); renderNav(); render(); updateUserBadge(); }
 function updateUserBadge() { const b = $('#userBadge'); if (!b) return; if (CUR) { b.style.display = ''; b.innerHTML = `👤 ${esc(CUR.name.split(' ')[0])}`; } else b.style.display = 'none'; }
 function userMenu() {
@@ -77,11 +78,11 @@ function userMenu() {
   <div class="sigrow"><div class="sigbox"><b>توقيعي</b>${CUR.sig ? `<img src="${CUR.sig}">` : '<div class="muted small">لا يوجد</div>'}<button class="btn xs" onclick="mySig()">${CUR.sig ? 'تغيير' : 'رسم التوقيع'}</button></div></div>
   <div class="mbtns"><button class="btn ghost" onclick="myPin()">تغيير رمز الدخول</button><button class="btn danger" onclick="logout()">تسجيل الخروج</button><button class="btn ghost" onclick="closeModal()">إغلاق</button></div>`);
 }
-async function mySig() { const s = await signPad('توقيع: ' + CUR.name); if (!s) return; CUR.sig = s; CUR.updatedAt = new Date().toISOString(); persist(); userMenu(); }
+async function mySig() { const s = await signPad('توقيع: ' + CUR.name); if (!s) return; audit('تعديل', 'مستخدم', CUR.name, 'تغيير التوقيع'); CUR.sig = s; CUR.updatedAt = new Date().toISOString(); persist(); userMenu(); }
 async function myPin() {
   const p = await askText('الرمز الجديد (4 أرقام أو أكثر):', ''); if (p == null) return; if (p.length < 4) return toast('الرمز قصير');
   const p2 = await askText('أعد كتابة الرمز:', ''); if (p2 !== p) return toast('الرمزان غير متطابقين');
-  CUR.pinHash = await hashPin(p); CUR.updatedAt = new Date().toISOString(); persist(); toast('تم تغيير الرمز');
+  audit('تعديل', 'مستخدم', CUR.name, 'تغيير رمز الدخول'); CUR.pinHash = await hashPin(p); CUR.updatedAt = new Date().toISOString(); persist(); toast('تم تغيير الرمز');
 }
 
 /* إدارة المستخدمين (في الإعدادات) */
@@ -120,11 +121,12 @@ async function saveUser(id) {
   if (!S.settings.users.some(x => x.role === 'مدير النظام' && x.active !== false)) return toast('يجب أن يبقى مدير نظام واحد مفعّل على الأقل');
   S.settings._at = new Date().toISOString();
   if (first) { CUR = u; await DB.set('session', { id: u.id, at: Date.now() }); if (!S.settings.supervisor) S.settings.supervisor = u.name; }
+  audit(id ? 'تعديل' : 'إضافة', 'مستخدم', u.name, [u.role, u.circles.length ? 'الحلقات: ' + u.circles.map(cName).join('، ') : '', pin && id ? 'تغيير الرمز' : '', u.active === false ? 'موقوف' : ''].filter(Boolean).join(' — '));
   if (CUR?.id === u.id) CUR = u;
   persist(); closeModal(); afterLogin(); toast(first ? 'تم — أصبحت مدير النظام، واحفظ رمزك جيدًا' : 'تم حفظ المستخدم', 4000);
   if (!id && !first) setTimeout(() => inviteUser(u.id, pin), 400);
 }
-async function delUser(id) { if (!(await confirmBox('حذف هذا المستخدم؟ ستبقى سجلاته محفوظة باسمه.', 'حذف'))) return; S.settings.users = S.settings.users.filter(u => u.id !== id); S.settings._at = new Date().toISOString(); persist(); closeModal(); render(); }
+async function delUser(id) { if (!(await confirmBox('حذف هذا المستخدم؟ ستبقى سجلاته محفوظة باسمه.', 'حذف'))) return; audit('حذف', 'مستخدم', UOBJ(id)?.name || ''); markDeleted(id); S.settings.users = S.settings.users.filter(u => u.id !== id); S.settings._at = new Date().toISOString(); persist(); closeModal(); render(); }
 const APP_URL = 'https://ibntymyah-ishraf.pages.dev/';
 function inviteLink() { if (!syncReady()) return APP_URL; return APP_URL + '#join=' + btoa(unescape(encodeURIComponent(JSON.stringify({ u: S.settings.syncUrl, k: S.settings.syncKey })))); }
 function inviteUser(id, pin) {
@@ -152,6 +154,7 @@ function mergeStates(remote, local) {
   const del = Object.assign({}, remote.deleted || {}, local.deleted || {});
   const out = { version: 1, deleted: del };
   ['teachers', 'circles', 'students', 'records', 'recipients'].forEach(k => out[k] = mergeArr(remote[k], local[k], del));
+  out.audit = mergeArr(remote.audit, local.audit).sort((a, b) => a.at.localeCompare(b.at)).slice(-AUDIT_MAX);
   const rs = remote.settings, ls = local.settings; const base = (ls._at || '') >= (rs._at || '') ? ls : rs;
   out.settings = Object.assign(DEFAULT_SETTINGS(), base);
   out.settings.users = mergeArr(rs.users, ls.users, del);

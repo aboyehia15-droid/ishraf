@@ -15,10 +15,10 @@ const askText = (msg, def = '') => confirmBox(msg, 'موافق', def);
 
 const NAV = [
   ['home', '🏠', 'الرئيسية'], ['records', '🗂️', 'السجلات والشواهد'], ['teachers', '👥', 'المعلمون'], ['circles', '🕌', 'الحلقات'],
-  ['students', '🧒', 'الطلاب'], ['recs', '📌', 'متابعة التوصيات'], ['reports', '📊', 'التقارير'], ['recipients', '📇', 'الجهات والمستلمون'], ['settings', '⚙️', 'الإعدادات']
+  ['students', '🧒', 'الطلاب'], ['recs', '📌', 'متابعة التوصيات'], ['reports', '📊', 'التقارير'], ['recipients', '📇', 'الجهات والمستلمون'], ['audit', '📜', 'سجل العمليات'], ['settings', '⚙️', 'الإعدادات']
 ];
 function renderNav() {
-  $('#nav').innerHTML = NAV.map(([k, i, l]) => `<a href="#" class="${VIEW === k ? 'on' : ''}" onclick="go('${k}');return false"><span>${i}</span>${l}</a>`).join('');
+  $('#nav').innerHTML = NAV.filter(n => n[0] !== 'audit' || can('audit')).map(([k, i, l]) => `<a href="#" class="${VIEW === k ? 'on' : ''}" onclick="go('${k}');return false"><span>${i}</span>${l}</a>`).join('');
   $('#bnav').innerHTML = NAV.filter(n => ['home', 'records', 'teachers', 'recs', 'reports'].includes(n[0])).map(([k, i, l]) => `<a href="#" class="${VIEW === k ? 'on' : ''}" onclick="go('${k}');return false"><span>${i}</span>${l.split(' ')[0]}</a>`).join('') + `<a href="#" onclick="toggleMenu();return false"><span>☰</span>المزيد</a>`;
 }
 function toggleMenu() { document.body.classList.toggle('menu'); }
@@ -268,7 +268,10 @@ async function saveRecord(close) {
   if (rec.isNew || !rec.createdBy) { rec.createdBy = rec.createdBy || CUR?.id || ''; rec.createdByName = rec.createdByName || curName(); }
   if (CUR) { rec.updatedBy = CUR.id; rec.updatedByName = CUR.name; }
   delete rec.isNew; rec.updatedAt = new Date().toISOString();
-  const i = S.records.findIndex(r => r.id === rec.id); if (i >= 0) S.records[i] = rec; else S.records.push(rec);
+  const i = S.records.findIndex(r => r.id === rec.id); const old = i >= 0 ? S.records[i] : null;
+  if (!old) audit('إضافة', 'سجل', recTitle(rec), `${TPL[rec.tpl].id} — ${rec.status}`, rec.id);
+  else { const ch = diffLabels(old.data, rec.data, recFieldLabels(rec.tpl)); if (old.status !== rec.status) ch.push('الحالة: ' + rec.status); if (JSON.stringify(old.signs || {}) !== JSON.stringify(rec.signs || {})) ch.push('التوقيعات'); if (ch.length) audit(old.status !== 'معتمد' && rec.status === 'معتمد' ? 'اعتماد' : 'تعديل', 'سجل', recTitle(rec), ch.join('، '), rec.id); }
+  if (i >= 0) S.records[i] = rec; else S.records.push(rec);
   ED.rec = JSON.parse(JSON.stringify(rec)); ED.dirty = false; persist(); toast('✔ تم الحفظ');
   if (close) closeEditor(true); return true;
 }
@@ -284,7 +287,7 @@ async function edSend() { if (!(await saveRecord(false))) return; sendRecord(ED.
 function sendRecord(id) { const o = recDocOpts(id); PV = o; openSend(o); }
 function printBlank(tplId) { const t = TPL[tplId]; const rec = { tpl: tplId, data: {} }; openPreview({ title: t.title + ' (نموذج فارغ)', body: recordDocBody(rec, true), landscape: !!t.landscape, text: '' }); }
 function dupRecord(id) { if (!need('rec_add')) return; const r = JSON.parse(JSON.stringify(R(id))); r.id = uid(); r.status = 'مسودة'; r.sent = []; r.isNew = true; delete r.createdBy; delete r.createdByName; delete r.signs; r.data.date = todayISO(); r.createdAt = new Date().toISOString(); delete r.updatedAt; openEditor(r); toast('نسخة جديدة — عدّل واحفظ'); }
-async function delRecord(id) { if (!need('rec_delete')) return; if (!(await confirmBox('حذف هذا السجل نهائيًا؟', 'حذف'))) return; S.records = S.records.filter(r => r.id !== id); markDeleted(id); persist(); render(); toast('تم الحذف'); }
+async function delRecord(id) { if (!need('rec_delete')) return; if (!(await confirmBox('حذف هذا السجل نهائيًا؟', 'حذف'))) return; audit('حذف', 'سجل', recTitle(R(id)), recDate(R(id)), ''); S.records = S.records.filter(r => r.id !== id); markDeleted(id); persist(); render(); toast('تم الحذف'); }
 
 /* ===================== المعلمون والحلقات والطلاب ===================== */
 const PFIELDS = {
@@ -311,6 +314,7 @@ function savePerson(kind, id) {
   const fd = Object.fromEntries(new FormData($('#pf')).entries());
   if (!fd.name?.trim()) return toast('الاسم مطلوب');
   fd.updatedAt = new Date().toISOString();
+  if (id) { const ch = diffLabels(S[kind].find(x => x.id === id), fd, PERSON_LABELS(kind)).filter(x => x !== 'updatedAt'); if (ch.length) audit('تعديل', KIND_OF[kind], fd.name, ch.join('، ')); } else audit('إضافة', KIND_OF[kind], fd.name);
   if (id) Object.assign(S[kind].find(x => x.id === id), fd); else S[kind].push(Object.assign({ id: uid() }, fd));
   persist(); closeModal(); render(); toast('تم الحفظ');
 }
@@ -318,7 +322,7 @@ async function delPerson(kind, id) {
   if (!need('people')) return;
   const used = REC().some(r => r.data.teacher === id || r.data.circle === id || r.data.student === id);
   if (!(await confirmBox(used ? 'يوجد سجلات مرتبطة — سيبقى السجل لكن دون الاسم. متابعة الحذف؟' : 'تأكيد الحذف؟', 'حذف'))) return;
-  S[kind] = S[kind].filter(x => x.id !== id); markDeleted(id); if (kind === 'circles') S.students.forEach(s => { if (s.circleId === id) s.circleId = ''; });
+  audit('حذف', KIND_OF[kind], S[kind].find(x => x.id === id)?.name || ''); S[kind] = S[kind].filter(x => x.id !== id); markDeleted(id); if (kind === 'circles') S.students.forEach(s => { if (s.circleId === id) s.circleId = ''; });
   persist(); closeModal(); render();
 }
 PAGES.teachers = () => `<div class="ph"><h2>👥 المعلمون</h2><div class="acts"><button class="btn p-people" onclick="personForm('teachers')">＋ إضافة معلم</button><button class="btn ghost p-import" onclick="importDialog('teachers')">⤵ استيراد</button><button class="btn ghost" onclick="exportExcel([sheetTeachers()],'المعلمون')">📗 تصدير Excel</button></div></div>
@@ -417,6 +421,7 @@ function impRun() {
     if (ex) { Object.assign(ex, obj); up++; } else { ex = Object.assign({ id: uid() }, obj); S[kind].push(ex); add++; }
     if (kind === 'teachers' && c) String(c).split(/[،,]/).map(x => x.trim()).filter(Boolean).forEach(cn => { const cid = findOrMake('circles', cn, { ctype: /صغ/.test(ct || '') ? 'صغار' : /كب/.test(ct || '') ? 'كبار' : '' }, mk); const cc = C(cid); if (cc && !cc.teacherId) cc.teacherId = ex.id; });
   });
+  audit('استيراد', KIND_OF[kind], sheets[si].name || 'ملف', `${add} جديد، ${up} محدث`);
   persist(); closeModal(); render(); toast(`تم الاستيراد: ${add} جديد، ${up} محدث`, 4000);
 }
 function guessType(o) { const s = (o.track || '') + ' ' + (o.level || '') + ' ' + (o.circle || ''); if (/نوران|زاد|روض|صغ|طفل|تمهيد/.test(s)) return 'صغار'; const a = num(o.age); if (a != null) return a < 13 ? 'صغار' : 'كبار'; return ''; }
@@ -434,7 +439,7 @@ PAGES.recs = () => {
   <td><input value="${esc(x.r.proof || '')}" onchange="setRec('${x.rec.id}','${x.f.k}',${x.i},'proof',this.value)" placeholder="ما يثبت المعالجة"></td></tr>`).join('') || '<tr><td colspan="6"><p class="muted">لا توجد توصيات — تُضاف تلقائيًا من الزيارات والتقييمات والملاحظات.</p></td></tr>'}
   </tbody></table></div></div>`;
 };
-function setRec(rid, k, i, c, v) { if (!need('recs_update')) return render(); const r = R(rid).data[k][i]; r[c] = v; r.by = curName(); if (c === 'status' && v === 'عولجت' && !r.doneDate) r.doneDate = todayISO(); R(rid).updatedAt = new Date().toISOString(); persist(); if (c === 'status') render(); toast('تم التحديث'); }
+function setRec(rid, k, i, c, v) { if (!need('recs_update')) return render(); const r = R(rid).data[k][i]; r[c] = v; r.by = curName(); audit('تحديث توصية', 'توصية', (r.text || r.obs || '').slice(0, 80), (c === 'status' ? 'الحالة: ' : 'الدليل: ') + v, rid); if (c === 'status' && v === 'عولجت' && !r.doneDate) r.doneDate = todayISO(); R(rid).updatedAt = new Date().toISOString(); persist(); if (c === 'status') render(); toast('تم التحديث'); }
 
 /* ===================== الجهات ===================== */
 PAGES.recipients = () => `<div class="ph"><h2>📇 الجهات والمستلمون</h2><div class="acts"><button class="btn" onclick="rcpForm()">＋ إضافة جهة</button></div></div>
@@ -443,9 +448,9 @@ PAGES.recipients = () => `<div class="ph"><h2>📇 الجهات والمستلم
 function rcpForm(id) {
   const r = id ? S.recipients.find(x => x.id === id) : {};
   modal(`<h3>${id ? 'تعديل' : 'إضافة'} جهة</h3><form id="pf" class="fgrid" onsubmit="return false"><div class="fld"><label>الاسم *</label><input name="name" value="${esc(r.name || '')}"></div><div class="fld"><label>الصفة / الجهة</label><input name="role" list="rl" value="${esc(r.role || '')}"><datalist id="rl">${['مدير المجمع', 'إدارة الجمعية', 'المشرف العام', 'الشؤون التعليمية', 'لجنة الجودة', 'مشرف آخر'].map(x => `<option value="${x}">`).join('')}</datalist></div><div class="fld"><label>واتساب</label><input name="phone" inputmode="tel" value="${esc(r.phone || '')}"></div><div class="fld"><label>البريد</label><input name="email" type="email" value="${esc(r.email || '')}"></div></form>
-  <div class="mbtns"><button class="btn" onclick="saveRcp('${id || ''}')">حفظ</button>${id ? `<button class="btn danger" onclick="S.recipients=S.recipients.filter(x=>x.id!=='${id}');persist();closeModal();render()">حذف</button>` : ''}<button class="btn ghost" onclick="closeModal()">إلغاء</button></div>`);
+  <div class="mbtns"><button class="btn" onclick="saveRcp('${id || ''}')">حفظ</button>${id ? `<button class="btn danger" onclick="if(!need('settings'))return;audit('حذف','جهة',S.recipients.find(x=>x.id==='${id}')?.name);markDeleted('${id}');S.recipients=S.recipients.filter(x=>x.id!=='${id}');persist();closeModal();render()">حذف</button>` : ''}<button class="btn ghost" onclick="closeModal()">إلغاء</button></div>`);
 }
-function saveRcp(id) { if (!need('settings')) return; const fd = Object.fromEntries(new FormData($('#pf')).entries()); if (!fd.name) return toast('الاسم مطلوب'); if (id) Object.assign(S.recipients.find(x => x.id === id), fd); else S.recipients.push(Object.assign({ id: uid() }, fd)); persist(); closeModal(); render(); }
+function saveRcp(id) { if (!need('settings')) return; const fd = Object.fromEntries(new FormData($('#pf')).entries()); if (!fd.name) return toast('الاسم مطلوب'); fd.updatedAt = new Date().toISOString(); audit(id ? 'تعديل' : 'إضافة', 'جهة', fd.name, [fd.role, fd.phone, fd.email].filter(Boolean).join(' — ')); if (id) Object.assign(S.recipients.find(x => x.id === id), fd); else S.recipients.push(Object.assign({ id: uid() }, fd)); persist(); closeModal(); render(); }
 
 /* ===================== الإعدادات ===================== */
 PAGES.settings = () => {
@@ -453,6 +458,7 @@ PAGES.settings = () => {
   const full = can('settings');
   return `<div class="ph"><h2>⚙️ الإعدادات</h2>${CUR ? `<button class="btn ghost sm" onclick="userMenu()">👤 حسابي (${esc(CUR.name)})</button>` : ''}</div>
   ${can('users') || !usersOn() ? usersCard() : ''}
+  ${can('audit') ? `<div class="card"><div class="card-h"><h3>📜 سجل العمليات</h3><span class="muted small">${(S.audit || []).length} عملية مسجلة — آخرها: ${(S.audit || []).length ? esc(S.audit[S.audit.length - 1].name + ' — ' + S.audit[S.audit.length - 1].action + ' ' + S.audit[S.audit.length - 1].kind + ' — ' + new Date(S.audit[S.audit.length - 1].at).toLocaleString('ar-SA')) : '—'}</span><button class="btn sm" onclick="go('audit')">فتح السجل</button></div></div>` : ''}
   ${!full ? `<div class="card"><p class="muted">باقي الإعدادات متاحة لمدير النظام فقط. يمكنك تغيير توقيعك ورمز دخولك من «حسابي».</p></div>${syncSettingsCard()}` : `
   <div class="card"><h3>بيانات الجهة والمستندات</h3><div class="fgrid">
     ${setInp('appName', 'اسم التطبيق / عنوان السجل')}${setInp('orgLeft', 'اسم المجمع')}${setInp('orgRight', 'اسم الجمعية')}${setInp('supervisor', 'اسم المشرف')}${setInp('director', 'اسم مدير المجمع')}${setInp('year', 'العام الدراسي')}
@@ -468,9 +474,9 @@ PAGES.settings = () => {
     <label class="ck"><input type="checkbox" ${s.requireEvidence ? 'checked' : ''} onchange="setS('requireEvidence',this.checked)"> طلب شاهد لكل درجة طرفية (ضمان المصداقية)</label>
     <div class="fld sm"><label>لون التطبيق</label><input type="color" value="${s.accent}" onchange="setS('accent',this.value);applyBrand()"></div>
     <div class="fld sm"><label>حجم الخط</label><select onchange="setS('fontScale',+this.value);applyBrand()">${[0.9, 1, 1.1, 1.2].map(x => `<option value="${x}" ${s.fontScale == x ? 'selected' : ''}>${x === 1 ? 'عادي' : x < 1 ? 'صغير' : x === 1.1 ? 'كبير' : 'كبير جدًا'}</option>`).join('')}</select></div></div></div>
-  <div class="card"><h3>قواعد السبر (درجة الطالب من 100)</h3><div class="fgrid">${[['hifz', 'خصم خطأ الحفظ'], ['tajweed', 'خصم خطأ التجويد/اللحن'], ['tarad', 'خصم التردد'], ['pass', 'درجة الاجتياز']].map(([k, l]) => `<div class="fld sm"><label>${l}</label><input type="number" value="${s.deduct[k]}" onchange="S.settings.deduct.${k}=+this.value;persist()"></div>`).join('')}</div></div>
+  <div class="card"><h3>قواعد السبر (درجة الطالب من 100)</h3><div class="fgrid">${[['hifz', 'خصم خطأ الحفظ'], ['tajweed', 'خصم خطأ التجويد/اللحن'], ['tarad', 'خصم التردد'], ['pass', 'درجة الاجتياز']].map(([k, l]) => `<div class="fld sm"><label>${l}</label><input type="number" value="${s.deduct[k]}" onchange="if(!need('settings'))return;S.settings.deduct.${k}=+this.value;S.settings._at=new Date().toISOString();audit('تعديل','إعدادات','قواعد السبر','${l}: '+this.value);persist()"></div>`).join('')}</div></div>
   <div class="card"><h3>المعايير والبنود (قابلة للتعديل)</h3><p class="muted small">كل سطر معيار، والسطر الذي يبدأ بـ # عنوان محور. التعديل يسري على السجلات الجديدة فقط؛ السجلات السابقة تحتفظ بمعاييرها كما قُيّمت (ضمانًا للمصداقية).</p>
-    ${Object.entries(s.criteria).map(([k, c]) => `<details class="crit"><summary><b>${esc(c.title)}</b> <span class="muted small">— ${SCALES[c.scale].name} — ${parseCriteria(c.text).reduce((a, d) => a + d.items.length, 0)} معيارًا</span></summary><textarea rows="14" onchange="S.settings.criteria['${k}'].text=this.value;persist();toast('تم حفظ المعايير')">${esc(c.text)}</textarea><button class="btn xs ghost" onclick="confirmBox('استعادة المعايير الافتراضية؟').then(ok=>{if(ok){S.settings.criteria['${k}'].text=DEFAULT_CRITERIA['${k}'].text;persist();render()}})">استعادة الافتراضي</button></details>`).join('')}
+    ${Object.entries(s.criteria).map(([k, c]) => `<details class="crit"><summary><b>${esc(c.title)}</b> <span class="muted small">— ${SCALES[c.scale].name} — ${parseCriteria(c.text).reduce((a, d) => a + d.items.length, 0)} معيارًا</span></summary><textarea rows="14" onchange="if(!need('settings'))return;S.settings.criteria['${k}'].text=this.value;S.settings._at=new Date().toISOString();audit('تعديل','إعدادات','المعايير',S.settings.criteria['${k}'].title);persist();toast('تم حفظ المعايير')">${esc(c.text)}</textarea><button class="btn xs ghost" onclick="confirmBox('استعادة المعايير الافتراضية؟').then(ok=>{if(ok){S.settings.criteria['${k}'].text=DEFAULT_CRITERIA['${k}'].text;audit('تعديل','إعدادات','المعايير','استعادة الافتراضي: '+S.settings.criteria['${k}'].title);persist();render()}})">استعادة الافتراضي</button></details>`).join('')}
   </div>
   <div class="card"><h3>✍️ التوقيعات الإلكترونية</h3><div class="sigrow">
     <div class="sigbox"><b>توقيع المشرف</b>${s.sigSup ? `<img src="${s.sigSup}">` : '<div class="muted small">لا يوجد</div>'}<button class="btn xs" onclick="setSig('sigSup')">${s.sigSup ? 'تغيير' : 'رسم التوقيع'}</button></div>
@@ -484,8 +490,8 @@ PAGES.settings = () => {
   <p class="muted small">البيانات محفوظة على هذا الجهاز داخل المتصفح. احرص على أخذ نسخة احتياطية دوريًا لنقلها إلى جهاز آخر.</p></div>`}`;
 };
 const setInp = (k, l) => `<div class="fld"><label>${l}</label><input value="${esc(S.settings[k] || '')}" onchange="setS('${k}',this.value)"></div>`;
-function setS(k, v) { if (!LOCAL_KEYS.includes(k) && !need('settings')) return render(); S.settings[k] = v; if (!LOCAL_KEYS.includes(k)) S.settings._at = new Date().toISOString(); persist(); applyBrand(); }
-async function setLogo(k) { const [f] = await pickFile('image/*'); if (!f) return; S.settings[k] = await compressImage(f, 500, 0.9); persist(); render(); }
-function backup() { downloadBlob(new Blob([JSON.stringify(S)], { type: 'application/json' }), `نسخة احتياطية - المتابعة الإشرافية ${todayISO()}.json`); toast('تم حفظ النسخة الاحتياطية'); }
-async function restore() { if (!need('settings')) return; const [f] = await pickFile('.json'); if (!f) return; try { const j = JSON.parse(await readAsText(f)); if (!j.settings || !j.records) throw 0; if (!(await confirmBox('ستُستبدل البيانات الحالية بالنسخة. متابعة؟'))) return; S = j; S.settings = Object.assign(DEFAULT_SETTINGS(), j.settings); persist(); render(); toast('تمت الاستعادة'); } catch (e) { toast('ملف غير صالح'); } }
-async function wipe() { if (!need('settings')) return; if (!(await confirmBox('سيتم حذف كل البيانات نهائيًا. هل أخذت نسخة احتياطية؟', 'متابعة')) || !(await confirmBox('تأكيد نهائي: مسح كل البيانات؟', 'مسح'))) return; const st = S.settings; S = { settings: st, teachers: [], circles: [], students: [], records: [], recipients: [] }; persist(); render(); }
+function setS(k, v) { if (!LOCAL_KEYS.includes(k) && !need('settings')) return render(); S.settings[k] = v; if (!LOCAL_KEYS.includes(k)) { S.settings._at = new Date().toISOString(); audit('تعديل', 'إعدادات', SETTING_LABELS[k] || k, typeof v === 'string' && !/^data:/.test(v) && k !== 'pinHash' ? v : ''); } persist(); applyBrand(); }
+async function setLogo(k) { if (!need('settings')) return; const [f] = await pickFile('image/*'); if (!f) return; S.settings[k] = await compressImage(f, 500, 0.9); S.settings._at = new Date().toISOString(); audit('تعديل', 'إعدادات', SETTING_LABELS[k]); persist(); render(); }
+function backup() { downloadBlob(new Blob([JSON.stringify(S)], { type: 'application/json' }), `نسخة احتياطية - المتابعة الإشرافية ${todayISO()}.json`); audit('تصدير', 'بيانات', 'نسخة احتياطية كاملة'); persist(); toast('تم حفظ النسخة الاحتياطية'); }
+async function restore() { if (!need('settings')) return; const [f] = await pickFile('.json'); if (!f) return; try { const j = JSON.parse(await readAsText(f)); if (!j.settings || !j.records) throw 0; if (!(await confirmBox('ستُستبدل البيانات الحالية بالنسخة. متابعة؟'))) return; const keepAudit = S.audit || []; S = j; S.settings = Object.assign(DEFAULT_SETTINGS(), j.settings); S.audit = mergeArr(j.audit, keepAudit); audit('استعادة', 'بيانات', f.name); persist(); render(); toast('تمت الاستعادة'); } catch (e) { toast('ملف غير صالح'); } }
+async function wipe() { if (!need('settings')) return; if (!(await confirmBox('سيتم حذف كل البيانات نهائيًا. هل أخذت نسخة احتياطية؟', 'متابعة')) || !(await confirmBox('تأكيد نهائي: مسح كل البيانات؟', 'مسح'))) return; const st = S.settings; const au = S.audit || []; S = { settings: st, teachers: [], circles: [], students: [], records: [], recipients: [], audit: au }; audit('مسح', 'بيانات', 'مسح كل البيانات'); persist(); render(); }
