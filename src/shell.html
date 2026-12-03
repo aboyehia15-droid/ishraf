@@ -194,6 +194,8 @@ details.crit{border:1px solid var(--bd);border-radius:10px;padding:.5rem .8rem;m
     <select id="edStatus" onchange="ED&&(ED.dirty=true)"><option>مسودة</option><option>معتمد</option></select>
     <button class="btn sm" onclick="saveRecord(false)">💾 حفظ</button>
     <button class="btn ghost sm" onclick="saveRecord(true)">حفظ وإغلاق</button>
+    <button class="btn ghost sm p-import" onclick="edImport()" title="تعبئة النموذج من ملف Excel أو CSV أو JSON">⤵ تعبئة من ملف</button>
+    <button class="btn ghost sm" onclick="edTemplate()" title="تنزيل قالب Excel لهذا النموذج لتعبئته">⬇️ قالب Excel</button>
     <button class="btn ghost sm" onclick="edPreview()">🖨️ معاينة وطباعة</button>
     <button class="btn wa sm" onclick="edSend()">إرسال</button>
   </div>

@@ -90,7 +90,7 @@ PAGES.records = () => {
     if (FIL.from && recDate(r) < FIL.from) return false; if (FIL.to && recDate(r) > FIL.to) return false;
     if (FIL.q && !norm(recTitle(r) + ' ' + JSON.stringify(r.data).slice(0, 3000)).includes(norm(FIL.q))) return false; return true; })
     .sort((a, b) => recDate(b).localeCompare(recDate(a)));
-  return `<div class="ph"><h2>🗂️ السجلات والشواهد</h2><div class="acts"><button class="btn" onclick="chooseTemplate()">＋ سجل جديد</button><button class="btn ghost" onclick="chooseTemplate(true)">🖨️ نموذج فارغ للطباعة</button><button class="btn ghost" onclick="exportExcel([sheetRecords(curList())],'السجلات')">📗 Excel</button></div></div>
+  return `<div class="ph"><h2>🗂️ السجلات والشواهد</h2><div class="acts"><button class="btn" onclick="chooseTemplate()">＋ سجل جديد</button><button class="btn ghost p-import" onclick="bulkDialog()">⤵ استيراد سجلات ونتائج</button><button class="btn ghost" onclick="chooseTemplate(true)">🖨️ نموذج فارغ للطباعة</button><button class="btn ghost" onclick="exportExcel([sheetRecords(curList())],'السجلات')">📗 Excel</button></div></div>
   <div class="filters card">
     <select onchange="FIL.b=this.value;FIL.tpl='';render()"><option value="">كل البنود</option>${[6, 1, 2, 3, 4, 5, 0].map(b => `<option value="${b}" ${String(FIL.b) === String(b) ? 'selected' : ''}>${b && b < 6 ? 'البند ' + b + ': ' : ''}${BND_NAMES[b]}</option>`).join('')}</select>
     <select onchange="FIL.tpl=this.value;render()"><option value="">كل النماذج</option>${TEMPLATES.filter(t => FIL.b === '' || String(t.b) === String(FIL.b)).map(t => `<option value="${t.id}" ${FIL.tpl === t.id ? 'selected' : ''}>${t.id} ${esc(t.title)}</option>`).join('')}</select>
