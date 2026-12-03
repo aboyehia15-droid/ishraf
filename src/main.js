@@ -47,7 +47,7 @@ async function init() {
   await loadState();
   await handleJoin();
   await startSession();
-  afterLogin(); initTips(); setSyncBadge('☁️'); syncAutoPull(); setInterval(() => { if (document.visibilityState === 'visible') syncAutoPull(); }, 120000);
+  afterLogin(); initTips(); autoSyncSources(); setSyncBadge('☁️'); syncAutoPull(); setInterval(() => { if (document.visibilityState === 'visible') syncAutoPull(); }, 120000);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { syncAutoPull(); checkUpdate(); } });
   setTimeout(checkUpdate, 4000); setInterval(checkUpdate, 180000);
   setInterval(() => { if (updPending && !(ED && ED.dirty) && !$('#modal').classList.contains('show') && !$('#dlg').classList.contains('show') && !$('#lock').classList.contains('show')) applyUpdate(); }, 15000);

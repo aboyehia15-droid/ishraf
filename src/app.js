@@ -363,6 +363,7 @@ function importDialog(kind) {
     <button class="tcard" onclick="impFile('${kind}')"><span>📗</span><b>ملف Excel أو CSV</b><small>xlsx / csv — مع مطابقة الأعمدة تلقائيًا</small></button>
     <button class="tcard" onclick="impFile('${kind}','json')"><span>🔁</span><b>ملف تصدير منصة متابعة الحلقات</b><small>JSON أو Excel مُصدَّر من المنصة</small></button>
     <button class="tcard" onclick="impUrlDlg('${kind}')"><span>🌐</span><b>رابط خادم منصة الحلقات</b><small>جلب مباشر من رابط Apps Script</small></button>
+    <button class="tcard" onclick="closeModal();go('settings');setTimeout(()=>document.querySelector('[onclick^=sourceForm]')?.scrollIntoView({behavior:'smooth',block:'center'}),300)"><span>🔗</span><b>المصادر المرتبطة</b><small>ربط دائم بأكثر من منصة ورابط، والتحديث بضغطة</small></button>
     <button class="tcard" onclick="impPaste('${kind}')"><span>📋</span><b>لصق من Excel</b><small>انسخ الجدول والصقه هنا</small></button>
     <button class="tcard" onclick="impTemplate('${kind}')"><span>⬇️</span><b>تنزيل قالب Excel فارغ</b><small>عبّئه ثم استورده</small></button>
   </div><div id="impArea"></div><div class="mbtns"><button class="btn ghost" onclick="closeModal()">إغلاق</button></div>`, true);
@@ -415,22 +416,27 @@ function findOrMake(kind, name, extra = {}, make = true) {
   return o?.id || '';
 }
 function impRun() {
-  const { kind, sheets, si, hr, map } = IMP; const rows = sheets[si].rows.slice(hr + 1); const upd = $('#impUpd').checked; const mk = $('#impMkC')?.checked;
-  let add = 0, up = 0;
+  const { kind, sheets, si, hr, map } = IMP; const rows = sheets[si].rows.slice(hr + 1);
+  const { add, up } = peopleApply(kind, rows, map, { upd: $('#impUpd').checked, mk: $('#impMkC')?.checked });
+  audit('استيراد', KIND_OF[kind], sheets[si].name || 'ملف', `${add} جديد، ${up} محدث`);
+  persist(); closeModal(); render(); toast(`تم الاستيراد: ${add} جديد، ${up} محدث`, 4000);
+}
+/* تطبيق صفوف معلمين/حلقات/طلاب على البيانات (إضافة الجديد وتحديث الموجود، دون حذف) */
+function peopleApply(kind, rows, map, opt = {}) {
+  const upd = opt.upd !== false, mk = opt.mk !== false; let add = 0, up = 0;
   rows.forEach(r => {
-    const g = k => map[k] != null ? String(r[map[k]] ?? '').trim() : ''; const name = g('name'); if (!name) return;
+    if (!r) return; const g = k => map[k] != null && map[k] >= 0 ? String(r[map[k]] ?? '').trim() : ''; const name = g('name'); if (!name) return;
     const obj = {}; Object.keys(FIELD_LABELS[kind]).forEach(k => { const v = g(k); if (v) obj[k] = v; });
     if (kind === 'students') { if (obj.circle) { const tid = obj.teacher ? findOrMake('teachers', obj.teacher, {}, mk) : ''; obj.circleId = findOrMake('circles', obj.circle, { teacherId: tid, ctype: guessType(obj) }, mk); } delete obj.circle; delete obj.teacher; }
     if (kind === 'teachers') { const circ = obj.circle; const ct = obj.ctype; delete obj.circle; delete obj.ctype; obj._c = circ; obj._t = ct; }
     if (kind === 'circles') { if (obj.teacher) obj.teacherId = findOrMake('teachers', obj.teacher); delete obj.teacher; if (obj.ctype) obj.ctype = /صغ|طفل|اطفال|روض/.test(obj.ctype) ? 'صغار' : /كب/.test(obj.ctype) ? 'كبار' : obj.ctype; }
-    let ex = upd ? S[kind].find(x => norm(x.name) === norm(name) && (kind !== 'students' || !obj.circleId || !x.circleId || x.circleId === obj.circleId)) : null;
+    let ex = upd ? (obj.idno && S[kind].find(x => x.idno && toEnDigits(x.idno) === toEnDigits(obj.idno))) || S[kind].find(x => norm(x.name) === norm(name) && (kind !== 'students' || !obj.circleId || !x.circleId || x.circleId === obj.circleId)) : null;
     const c = obj._c, ct = obj._t; delete obj._c; delete obj._t;
-    obj.updatedAt = new Date().toISOString();
-    if (ex) { Object.assign(ex, obj); up++; } else { ex = Object.assign({ id: uid() }, obj); S[kind].push(ex); add++; }
+    if (ex) { const changed = Object.keys(obj).some(k => String(ex[k] ?? '') !== String(obj[k])); if (changed) { Object.assign(ex, obj, { updatedAt: new Date().toISOString() }); up++; } }
+    else { ex = Object.assign({ id: uid(), updatedAt: new Date().toISOString() }, obj); S[kind].push(ex); add++; }
     if (kind === 'teachers' && c) String(c).split(/[،,]/).map(x => x.trim()).filter(Boolean).forEach(cn => { const cid = findOrMake('circles', cn, { ctype: /صغ/.test(ct || '') ? 'صغار' : /كب/.test(ct || '') ? 'كبار' : '' }, mk); const cc = C(cid); if (cc && !cc.teacherId) cc.teacherId = ex.id; });
   });
-  audit('استيراد', KIND_OF[kind], sheets[si].name || 'ملف', `${add} جديد، ${up} محدث`);
-  persist(); closeModal(); render(); toast(`تم الاستيراد: ${add} جديد، ${up} محدث`, 4000);
+  return { add, up };
 }
 function guessType(o) { const s = (o.track || '') + ' ' + (o.level || '') + ' ' + (o.circle || ''); if (/نوران|زاد|روض|صغ|طفل|تمهيد/.test(s)) return 'صغار'; const a = num(o.age); if (a != null) return a < 13 ? 'صغار' : 'كبار'; return ''; }
 
@@ -494,7 +500,7 @@ PAGES.settings = () => {
   <div class="card"><h3>🔒 الخصوصية والتنبيهات</h3>${usersOn() ? '<p class="muted small">الدخول يتم باسم كل مستخدم ورمزه (من «المستخدمون والصلاحيات»).</p>' : `<div class="acts"><button class="btn sm" onclick="setPin()">${s.pinHash ? 'تغيير / إلغاء رمز الدخول' : 'تفعيل رمز دخول للتطبيق'}</button>${s.pinHash ? '<span class="tag">القفل مفعّل</span>' : ''}</div><p class="muted small">أو أضف مستخدمين بأسمائهم ورموزهم من بطاقة «المستخدمون والصلاحيات».</p>`}
     <div class="fld sm" style="margin-top:.6rem;max-width:320px"><label>تنبيهي إذا لم يُزر المعلم منذ (يوم)</label><input type="number" value="${s.visitGap || 30}" onchange="setS('visitGap',+this.value)"></div></div>
   ${syncSettingsCard()}
-  <div class="card"><h3>الربط مع منصة متابعة الحلقات</h3><div class="fld"><label>رابط الخادم (Apps Script)</label><input dir="ltr" value="${esc(s.halaqatUrl)}" onchange="setS('halaqatUrl',this.value)" placeholder="https://script.google.com/macros/s/.../exec"></div><button class="btn sm" onclick="importDialog('students')">استيراد الطلاب الآن</button></div>
+  ${sourcesCard()}
   <div class="card"><h3>النسخ الاحتياطي والبيانات</h3><div class="acts"><button class="btn" onclick="backup()">💾 نسخة احتياطية كاملة</button><button class="btn ghost" onclick="restore()">♻️ استعادة نسخة</button><button class="btn ghost" onclick="exportAll()">📗 تصدير كل البيانات Excel</button><button class="btn ghost" onclick="loadDemo()">🧪 بيانات تجريبية</button><button class="btn danger" onclick="wipe()">🗑️ مسح كل البيانات</button></div>
   <div class="acts" style="margin-top:.5rem"><button class="btn sm ghost" onclick="checkUpdate(true)">⬆️ التحقق من التحديثات</button><span class="muted small">الإصدار: ${APP_VERSION}</span></div>
   <p class="muted small">البيانات محفوظة على هذا الجهاز داخل المتصفح. احرص على أخذ نسخة احتياطية دوريًا لنقلها إلى جهاز آخر.</p></div>`}`;
