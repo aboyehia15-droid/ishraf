@@ -62,6 +62,7 @@ PAGES.home = () => {
     ${kpi('👁️', visits.length, 'زيارة إشرافية', "go('records',{tpl:'3-1',b:''})")}${kpi('🗂️', REC().length, 'سجل وشاهد', "go('records',{tpl:'',b:''})")}${kpi('📌', open.length, 'توصية مفتوحة', "go('recs')", open.filter(x => isOverdue(x.r)).length ? `<em>${open.filter(x => isOverdue(x.r)).length} متأخرة</em>` : '')}
   </div>
   ${connectCard()}
+  <div class="card tacard"><div class="card-h"><h3>📑 استمارات تقييم جمعية تعلم</h3><span class="muted small">${REC().filter(r => TPL[r.tpl]?.b === 6).length} استمارة</span></div><div class="acts"><button class="btn" onclick="newRecord('T-3')">📗 قياس أداء معلم (القرآن)</button><button class="btn ghost" onclick="newRecord('T-1')">🏛️ تقييم جهة تعليمية</button><button class="btn ghost" onclick="newRecord('T-2')">🧭 تقييم أداء المشرف التربوي</button><button class="btn ghost" onclick="go('records',{b:'6',tpl:''})">عرض المعبّأة</button></div></div>
   ${tipCard()}
   ${agendaCard()}
   <div class="card"><div class="card-h"><h3>📋 سجل المتابعة الإشرافية — اكتمال البنود والشواهد</h3><div class="prog"><div style="width:${cov}%"></div><span>${cov}% (${covered} من ${evs.length} شاهدًا)</span></div><button class="btn sm" onclick="reportPortfolio()">🖨️ طباعة السجل كاملًا</button></div>
@@ -79,7 +80,7 @@ const kpi = (i, n, l, on, extra = '') => `<div class="kpi" onclick="${on}"><span
 const emptyHint = (t, on) => `<div class="empty"><p>${t}</p><button class="btn sm" onclick="${on}">ابدأ</button></div>`;
 function recRow(r) {
   const t = TPL[r.tpl]; const sc = recScore(r);
-  return `<div class="lrow rec" onclick="openRecord('${r.id}')"><span class="ri">${t.icon}</span><div class="rt"><b>${esc(recTitle(r))}</b><span class="muted small">${esc(fmtDate(recDate(r), false))} · ${t.b ? 'البند ' + t.b : 'الطلاب'} · ${esc(r.status || 'مسودة')}${r.sent?.length ? ' · أُرسل ' + r.sent.length : ''}${usersOn() && r.createdByName ? ' · ' + esc(r.createdByName) : ''}</span></div>${sc?.pct != null ? `<span class="pill" style="background:${sc.grade.c}">${round1(sc.pct)}%</span>` : ''}</div>`;
+  return `<div class="lrow rec" onclick="openRecord('${r.id}')"><span class="ri">${t.icon}</span><div class="rt"><b>${esc(recTitle(r))}</b><span class="muted small">${esc(fmtDate(recDate(r), false))} · ${t.b === 6 ? 'جمعية تعلم' : t.b ? 'البند ' + t.b : 'الطلاب'} · ${esc(r.status || 'مسودة')}${r.sent?.length ? ' · أُرسل ' + r.sent.length : ''}${usersOn() && r.createdByName ? ' · ' + esc(r.createdByName) : ''}</span></div>${sc?.pct != null ? `<span class="pill" style="background:${sc.grade.c}">${round1(sc.pct)}%</span>` : ''}</div>`;
 }
 
 PAGES.records = () => {
@@ -91,7 +92,7 @@ PAGES.records = () => {
     .sort((a, b) => recDate(b).localeCompare(recDate(a)));
   return `<div class="ph"><h2>🗂️ السجلات والشواهد</h2><div class="acts"><button class="btn" onclick="chooseTemplate()">＋ سجل جديد</button><button class="btn ghost" onclick="chooseTemplate(true)">🖨️ نموذج فارغ للطباعة</button><button class="btn ghost" onclick="exportExcel([sheetRecords(curList())],'السجلات')">📗 Excel</button></div></div>
   <div class="filters card">
-    <select onchange="FIL.b=this.value;FIL.tpl='';render()"><option value="">كل البنود</option>${[1, 2, 3, 4, 5, 0].map(b => `<option value="${b}" ${String(FIL.b) === String(b) ? 'selected' : ''}>${b ? 'البند ' + b + ': ' : ''}${BND_NAMES[b]}</option>`).join('')}</select>
+    <select onchange="FIL.b=this.value;FIL.tpl='';render()"><option value="">كل البنود</option>${[6, 1, 2, 3, 4, 5, 0].map(b => `<option value="${b}" ${String(FIL.b) === String(b) ? 'selected' : ''}>${b && b < 6 ? 'البند ' + b + ': ' : ''}${BND_NAMES[b]}</option>`).join('')}</select>
     <select onchange="FIL.tpl=this.value;render()"><option value="">كل النماذج</option>${TEMPLATES.filter(t => FIL.b === '' || String(t.b) === String(FIL.b)).map(t => `<option value="${t.id}" ${FIL.tpl === t.id ? 'selected' : ''}>${t.id} ${esc(t.title)}</option>`).join('')}</select>
     <select onchange="FIL.t=this.value;render()">${teacherOpts(FIL.t).replace('— اختر المعلم —', 'كل المعلمين')}</select>
     <select onchange="FIL.c=this.value;render()">${circleOpts(FIL.c).replace('— اختر الحلقة —', 'كل الحلقات')}</select>
@@ -108,7 +109,7 @@ function curList() { return REC().filter(r => (!FIL.tpl || r.tpl === FIL.tpl) &&
 
 function chooseTemplate(blank) {
   modal(`<h3>${blank ? '🖨️ اختر النموذج لطباعته فارغًا للتعبئة الورقية' : '＋ اختر نوع السجل / الشاهد'}</h3>
-  ${[1, 2, 3, 4, 5, 0].map(b => `<div class="tgrp"><div class="tgh" style="--bc:${BNOD[b - 1]?.color || '#555'}">${b ? 'البند ' + b + ': ' : ''}${BND_NAMES[b]}</div><div class="tgrid">${TEMPLATES.filter(t => t.b === b).map(t => `<button class="tcard" onclick="closeModal();${blank ? `printBlank('${t.id}')` : `newRecord('${t.id}')`}"><span>${t.icon}</span><b>${esc(t.title)}</b><small>${t.id}</small></button>`).join('')}</div></div>`).join('')}
+  ${[6, 1, 2, 3, 4, 5, 0].map(b => `<div class="tgrp"><div class="tgh" style="--bc:${b === 6 ? '#b8892c' : BNOD[b - 1]?.color || '#555'}">${b && b < 6 ? 'البند ' + b + ': ' : ''}${BND_NAMES[b]}</div><div class="tgrid">${TEMPLATES.filter(t => t.b === b).map(t => `<button class="tcard" onclick="closeModal();${blank ? `printBlank('${t.id}')` : `newRecord('${t.id}')`}"><span>${t.icon}</span><b>${esc(t.title)}</b><small>${t.id}</small></button>`).join('')}</div></div>`).join('')}
   <div class="mbtns"><button class="btn ghost" onclick="closeModal()">إغلاق</button></div>`, true);
 }
 
@@ -117,7 +118,7 @@ function newRecord(tplId, preset = {}) {
   if (!need('rec_add')) return;
   const t = TPL[tplId]; if (!t) return;
   const rec = { id: uid(), tpl: tplId, status: 'مسودة', data: Object.assign({}, preset), createdAt: new Date().toISOString(), isNew: true };
-  t.secs.forEach(s => s.f.forEach(f => { if (f.t === 'date' && (f.k === 'date') && !rec.data.date) rec.data.date = todayISO(); }));
+  t.secs.forEach(s => s.f.forEach(f => { if (f.t === 'date' && (f.k === 'date') && !rec.data.date) rec.data.date = todayISO(); if (f.def && rec.data[f.k] == null) rec.data[f.k] = f.def === 'org' ? S.settings.orgLeft : f.def === 'term' ? S.settings.term : f.def === 'me' ? curName() : f.def; }));
   if (tplId === '2-3') { rec.data.tpl = 'تقييم أداء المعلم (2-1)'; }
   if (tplId === '1-2') { rec.data.term = `${S.settings.term} ${S.settings.year}`; }
   openEditor(rec);
@@ -126,7 +127,7 @@ function openRecord(id) { const r = R(id); if (r) openEditor(JSON.parse(JSON.str
 function openEditor(rec) {
   ED = { rec, dirty: false }; const t = TPL[rec.tpl];
   if (rec.isNew) ['student', 'circle', 'teacher'].forEach(k => { if (rec.data[k]) applyAutos(rec, k); });
-  $('#edTitle').innerHTML = `${t.icon} ${esc(t.title)} <small>${t.b ? 'البند ' + t.b + ' — ' + BND_NAMES[t.b] : BND_NAMES[0]}</small>`;
+  $('#edTitle').innerHTML = `${t.icon} ${esc(t.title)} <small>${t.b && t.b < 6 ? 'البند ' + t.b + ' — ' + BND_NAMES[t.b] : BND_NAMES[t.b]}</small>`;
   $('#edStatus').value = rec.status || 'مسودة';
   $('#edRO').style.display = canEditRec(rec) ? 'none' : '';
   $('#edWho').textContent = rec.createdByName ? `أنشأه: ${rec.createdByName}${rec.updatedByName && rec.updatedByName !== rec.createdByName ? ' — آخر تعديل: ' + rec.updatedByName : ''}` : '';
@@ -142,6 +143,7 @@ function renderEditor() {
 const TOOLS = { genSchedule: '⚙️ توليد جدول مقترح', pullVisits: '⤵ سحب الزيارات المسجلة', pullEvidence: '⤵ سحب المعايير والشواهد من التقييم', genFromRating: '✨ توليد نقاط القوة والتحسين والتوصيات من التقييم' };
 const toolBtn = x => TOOLS[x] ? `<button type="button" class="btn xs ghost" onclick="runTool('${x}')">${TOOLS[x]}</button>` : '';
 function refreshField(k) {
+  if (!ED) return;
   const t = TPL[ED.rec.tpl]; const f = t.secs.flatMap(s => s.f).find(x => x.k === k); const w = $(`#edForm [data-wrap="${k}"]`);
   if (!f || !w) return renderEditor();
   const html = fieldEdit(f, ED.rec); const tmp = document.createElement('div'); tmp.innerHTML = html;
@@ -155,6 +157,8 @@ function applyAutos(rec, changed) {
   flds.forEach(f => {
     if (f.auto === 'circleType' && (circleChanged || changed == null) && d.circle && C(d.circle)?.ctype && (circleChanged || !d[f.k])) { if (d[f.k] !== C(d.circle).ctype) { d[f.k] = C(d.circle).ctype; re.push(f.k); } }
     if (f.auto === 'visitNo' && (changed === 'teacher' || changed == null) && d.teacher && !d[f.k]) { d[f.k] = REC().filter(r => r.tpl === '3-1' && r.data.teacher === d.teacher && r.id !== rec.id).length + 1; re.push(f.k); }
+    if (f.auto === 'dayName' && (changed === 'date' || changed == null) && d.date && (changed === 'date' || !d[f.k])) { d[f.k] = dayName(d.date); re.push(f.k); }
+    if (f.auto === 'visitNoTpl' && (changed === 'teacher' || changed == null) && !d[f.k]) { d[f.k] = REC().filter(r => r.tpl === rec.tpl && r.id !== rec.id && (!d.teacher || r.data.teacher === d.teacher)).length + 1; re.push(f.k); }
     if (f.auto === 'circleCount' && circleChanged && d.circle) { d[f.k] = studentsOf(d.circle).length || d[f.k]; re.push(f.k); }
     if (f.calc === 'reg-pres') { const a = num(d.reg), b = num(d.pres); if (a != null && b != null) { if (b > a && (changed === 'pres' || changed === 'reg')) toast('تنبيه: عدد الحاضرين أكبر من المسجلين — صحّح عدد المسجلين', 3500); d[f.k] = Math.max(0, a - b); re.push(f.k); } }
     if (f.calc === 'pres/reg') { const a = num(d.reg), b = num(d.pres); if (a && b != null) { d[f.k] = Math.min(100, round1(b / a * 100)); re.push(f.k); } }
@@ -189,6 +193,8 @@ function syncField(el) {
   if (el.dataset.chk) { const k = el.dataset.chk; d[k] = $$(`#edForm [data-chk="${k}"]:checked`).map(x => x.value); return; }
   if (el.dataset.chkall) { const k = el.dataset.chkall; $$(`#edForm [data-chk="${k}"]`).forEach(x => x.checked = el.checked); d[k] = el.checked ? S.circles.map(c => c.id) : []; return; }
   if (el.dataset.rtpick) { const v = d[el.dataset.rtpick]; v.pick = $$(`#edForm [data-rtpick="${el.dataset.rtpick}"]:checked`).map(x => +x.value); refreshField(el.dataset.rtpick); return; }
+  if (el.dataset.mx) { d[el.dataset.mx][el.dataset.r + '-' + el.dataset.c] = el.value; clearTimeout(el._t); el._t = setTimeout(() => refreshField(el.dataset.mx), 700); return; }
+  if (el.dataset.md) { d[el.dataset.md][r][c] = el.value; if (el.tagName === 'SELECT') refreshTotals(); return; }
   if (el.dataset.smpadd) { const sid = el.value; if (!sid) return; const s = ST(sid); d[el.dataset.smpadd].push({ sid, name: s.name, level: s.level || s.track || '', portion: '', hifz: '', tajweed: '', tarad: '', score: null }); refreshField(el.dataset.smpadd); return; }
 }
 function pullFromRef() {
@@ -199,7 +205,7 @@ function pullFromRef() {
 }
 function onEdClick(e) {
   const b = e.target.closest('button, .chip'); if (!b) return; const d = ED.rec.data; const ds = b.dataset; const r = +ds.r;
-  if (ds.rt) { const v = d[ds.rt]; const val = ds.v === 'na' ? 'na' : +ds.v; if (v.scores[ds.key] === val) delete v.scores[ds.key]; else v.scores[ds.key] = val; ED.dirty = true; refreshField(ds.rt); setTimeout(() => { const it = $(`#edForm [data-rtitem="${ds.rt}"][data-key="${ds.key}"]`); if (it) { LASTRT = { k: ds.rt, key: ds.key }; } }, 0); return; }
+  if (ds.rt) { const v = d[ds.rt]; const val = ds.v === 'na' ? 'na' : +ds.v; if (v.scores[ds.key] === val) delete v.scores[ds.key]; else v.scores[ds.key] = val; ED.dirty = true; refreshField(ds.rt); if (TPL[ED.rec.tpl].custom) refreshTotals(); setTimeout(() => { const it = $(`#edForm [data-rtitem="${ds.rt}"][data-key="${ds.key}"]`); if (it) { LASTRT = { k: ds.rt, key: ds.key }; } }, 0); return; }
   if (ds.chip) { const el = $(`#edForm [data-f="${ds.chip}"]`); el.value = el.value ? el.value.replace(/\s+$/, '') + '\n' + b.textContent : b.textContent; d[ds.chip] = el.value; ED.dirty = true; return; }
   if (ds.tadd) { const f = fdef(ds.tadd); d[ds.tadd].push(Object.fromEntries(f.cols.map(c => [c.k, '']))); refreshField(ds.tadd); return; }
   if (ds.tdel) { d[ds.tdel].splice(r, 1); refreshField(ds.tdel); return; }
@@ -281,13 +287,13 @@ async function closeEditor(force) {
   if (!force && ED?.dirty && !(await confirmBox('هناك تعديلات غير محفوظة. هل تريد الخروج دون حفظ؟', 'خروج دون حفظ'))) return;
   $('#editor').classList.remove('show'); document.body.classList.remove('noscroll'); ED = null; render();
 }
-const recDocOpts = id => { const r = typeof id === 'string' ? R(id) : id; const t = TPL[r.tpl]; return { title: recTitle(r) + ' ' + recDate(r), body: recordDocBody(r), landscape: !!t.landscape, text: recordSummaryText(r), recId: r.id, suggest: suggestFor(r) }; };
+const recDocOpts = id => { const r = typeof id === 'string' ? R(id) : id; const t = TPL[r.tpl]; return { title: recTitle(r) + ' ' + recDate(r), body: recordDocBody(r), landscape: !!t.landscape, noHeader: !!t.custom, text: recordSummaryText(r), recId: r.id, suggest: suggestFor(r) }; };
 function suggestFor(r) { const t = T(r.data.teacher); const s = ST(r.data.student); const out = []; if (t) out.push({ name: t.name, phone: t.phone, email: t.email }); if (s && s.phone) out.push({ name: 'ولي أمر ' + s.name, phone: s.phone }); return out; }
 function previewRecord(id) { openPreview(recDocOpts(id)); }
 async function edPreview() { if (!(await saveRecord(false))) return; openPreview(recDocOpts(ED.rec.id)); }
 async function edSend() { if (!(await saveRecord(false))) return; sendRecord(ED.rec.id); }
 function sendRecord(id) { const o = recDocOpts(id); PV = o; openSend(o); }
-function printBlank(tplId) { const t = TPL[tplId]; const rec = { tpl: tplId, data: {} }; openPreview({ title: t.title + ' (نموذج فارغ)', body: recordDocBody(rec, true), landscape: !!t.landscape, text: '' }); }
+function printBlank(tplId) { const t = TPL[tplId]; const rec = { tpl: tplId, data: {} }; openPreview({ title: t.title + ' (نموذج فارغ)', body: recordDocBody(rec, true), landscape: !!t.landscape, noHeader: !!t.custom, text: '' }); }
 function dupRecord(id) { if (!need('rec_add')) return; const r = JSON.parse(JSON.stringify(R(id))); r.id = uid(); r.status = 'مسودة'; r.sent = []; r.isNew = true; delete r.createdBy; delete r.createdByName; delete r.signs; r.data.date = todayISO(); r.createdAt = new Date().toISOString(); delete r.updatedAt; openEditor(r); toast('نسخة جديدة — عدّل واحفظ'); }
 async function delRecord(id) { if (!need('rec_delete')) return; if (!(await confirmBox('حذف هذا السجل نهائيًا؟', 'حذف'))) return; audit('حذف', 'سجل', recTitle(R(id)), recDate(R(id)), ''); S.records = S.records.filter(r => r.id !== id); markDeleted(id); persist(); render(); toast('تم الحذف'); }
 
@@ -490,6 +496,7 @@ PAGES.settings = () => {
   ${syncSettingsCard()}
   <div class="card"><h3>الربط مع منصة متابعة الحلقات</h3><div class="fld"><label>رابط الخادم (Apps Script)</label><input dir="ltr" value="${esc(s.halaqatUrl)}" onchange="setS('halaqatUrl',this.value)" placeholder="https://script.google.com/macros/s/.../exec"></div><button class="btn sm" onclick="importDialog('students')">استيراد الطلاب الآن</button></div>
   <div class="card"><h3>النسخ الاحتياطي والبيانات</h3><div class="acts"><button class="btn" onclick="backup()">💾 نسخة احتياطية كاملة</button><button class="btn ghost" onclick="restore()">♻️ استعادة نسخة</button><button class="btn ghost" onclick="exportAll()">📗 تصدير كل البيانات Excel</button><button class="btn ghost" onclick="loadDemo()">🧪 بيانات تجريبية</button><button class="btn danger" onclick="wipe()">🗑️ مسح كل البيانات</button></div>
+  <div class="acts" style="margin-top:.5rem"><button class="btn sm ghost" onclick="checkUpdate(true)">⬆️ التحقق من التحديثات</button><span class="muted small">الإصدار: ${APP_VERSION}</span></div>
   <p class="muted small">البيانات محفوظة على هذا الجهاز داخل المتصفح. احرص على أخذ نسخة احتياطية دوريًا لنقلها إلى جهاز آخر.</p></div>`}`;
 };
 const setInp = (k, l) => `<div class="fld"><label>${l}</label><input value="${esc(S.settings[k] || '')}" onchange="setS('${k}',this.value)"></div>`;

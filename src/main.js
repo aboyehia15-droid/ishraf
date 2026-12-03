@@ -24,13 +24,33 @@ async function loadDemo() {
   v.data.rating.ev['0-0'] = 'تلاوة سليمة لمخارج الحروف أثناء التلقين';
   S.records.push(v); persist(); render(); toast('تمت إضافة بيانات تجريبية');
 }
+/* ===================== التحديث التلقائي دون إغلاق التطبيق ===================== */
+let updPending = false;
+async function checkUpdate(manual) {
+  if (!/^https?:/.test(location.protocol)) { if (manual) toast('الإصدار: ' + APP_VERSION); return; }
+  try {
+    const r = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' }); if (!r.ok) throw 0; const j = await r.json();
+    if (j.v && j.v !== APP_VERSION) {
+      updPending = true;
+      if (!(ED && ED.dirty) && !$('#modal').classList.contains('show') && !$('#dlg').classList.contains('show') && !$('#lock').classList.contains('show')) applyUpdate();
+      else $('#updBar').classList.add('show');
+    } else if (manual) toast('✓ التطبيق محدَّث إلى آخر إصدار');
+  } catch (e) { if (manual) toast('تعذر التحقق من التحديثات الآن'); }
+}
+async function applyUpdate() {
+  if (ED && ED.dirty) { if (!(await confirmBox('لديك تعديلات غير محفوظة. هل تحفظها ثم يتم التحديث؟', 'حفظ وتحديث'))) return; if (!(await saveRecord(false))) return; }
+  toast('⬆️ جارٍ تحديث التطبيق…'); try { await DB.set('state', S); if (syncReady()) await syncPush(true); } catch (e) { }
+  setTimeout(() => location.reload(), 500);
+}
 async function init() {
   $('#docStyle').textContent = scopeCSS(DOC_CSS);
   await loadState();
   await handleJoin();
   await startSession();
   afterLogin(); initTips(); setSyncBadge('☁️'); syncAutoPull(); setInterval(() => { if (document.visibilityState === 'visible') syncAutoPull(); }, 120000);
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') syncAutoPull(); });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { syncAutoPull(); checkUpdate(); } });
+  setTimeout(checkUpdate, 4000); setInterval(checkUpdate, 180000);
+  setInterval(() => { if (updPending && !(ED && ED.dirty) && !$('#modal').classList.contains('show') && !$('#dlg').classList.contains('show') && !$('#lock').classList.contains('show')) applyUpdate(); }, 15000);
   const ef = $('#edForm');
   ef.addEventListener('input', e => { const el = e.target; if (el.matches('input,textarea') && el.type !== 'checkbox' && el.type !== 'radio' && !el.dataset.smpadd) syncField(el); });
   ef.addEventListener('change', e => { const el = e.target; if (el.matches('select,input[type=checkbox],input[type=radio],input[type=date],input[type=time]')) syncField(el); });

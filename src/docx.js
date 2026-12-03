@@ -12,8 +12,8 @@ async function svgToPng(svg) {
 }
 const imgSize = url => new Promise(r => { const i = new Image(); i.onload = () => r({ w: i.naturalWidth, h: i.naturalHeight }); i.onerror = () => r({ w: 100, h: 100 }); i.src = url; });
 
-async function docxBlob(bodyHtml, title, landscape) {
-  const root = document.createElement('div'); root.innerHTML = docHeader() + bodyHtml + `<div class="footnote">${esc(S.settings.orgLeft)} — ${esc(S.settings.appName)} — ${fmtDate(todayISO())}</div>`;
+async function docxBlob(bodyHtml, title, landscape, noHeader) {
+  const root = document.createElement('div'); root.innerHTML = (noHeader ? '' : docHeader()) + bodyHtml + (noHeader ? '' : `<div class="footnote">${esc(S.settings.orgLeft)} — ${esc(S.settings.appName)} — ${fmtDate(todayISO())}</div>`);
   root.style.cssText = 'position:fixed;right:-9999px;top:0;width:700px'; document.body.appendChild(root);
   for (const svg of [...root.querySelectorAll('svg')]) { const p = await svgToPng(svg); if (p) { const im = document.createElement('img'); im.src = p.url; im.setAttribute('data-w', p.w); im.setAttribute('data-h', p.h); svg.replaceWith(im); } else svg.remove(); }
   const media = []; const mediaMap = new Map(); let docPr = 1;
@@ -62,7 +62,7 @@ async function docxBlob(bodyHtml, title, landscape) {
     rows.forEach((tr, ri) => { grid[ri] = grid[ri] || []; let ci = 0; [...tr.cells].forEach(td => { while (grid[ri][ci]) ci++; const cs = td.colSpan || 1, rs = td.rowSpan || 1; for (let r = 0; r < rs; r++) for (let c = 0; c < cs; c++) { grid[ri + r] = grid[ri + r] || []; grid[ri + r][ci + c] = { td, origin: r === 0 && c === 0, cont: r > 0 && c === 0, cs }; } ci += cs; }); ncol = Math.max(ncol, grid[ri].length); });
     // عرض الأعمدة حسب طول النص
     const wts = Array(ncol).fill(1);
-    grid.forEach(row => row.forEach((g, ci) => { if (g && g.origin && g.cs === 1) { const td = g.td; let L = td.textContent.trim().length; if (td.classList.contains('n')) L = 2; if (td.classList.contains('mark') || td.classList.contains('lvh')) L = 8; wts[ci] = Math.max(wts[ci], Math.min(L, 60)); } }));
+    grid.forEach(row => row.forEach((g, ci) => { if (g && g.origin && g.cs === 1) { const td = g.td; let L = td.textContent.trim().length; if (td.classList.contains('n')) L = 2; if (td.style.width && td.style.width.endsWith('%')) L = parseFloat(td.style.width) * 1.6; if (td.classList.contains('mark') || td.classList.contains('lvh')) L = 8; wts[ci] = Math.max(wts[ci], Math.min(L, 60)); } }));
     for (let i = 0; i < wts.length; i++) wts[i] = Math.max(wts[i], 4);
     if (/dhead/.test(cls)) { wts.splice(0, 3, 28, 44, 28); }
     if (/info/.test(cls) && ncol === 4) { wts.splice(0, 4, 17, 33, 17, 33); }
@@ -82,7 +82,9 @@ async function docxBlob(bodyHtml, title, landscape) {
         let fill = ''; const trc = td.parentElement.className || '';
         if (td.tagName === 'TH' && !noBorder) fill = /info/.test(cls) ? 'F0F6F4' : 'E3EFEC';
         if (/dom/.test(trc)) fill = 'F4EFE1'; if (/total/.test(cls)) fill = 'F7FAF9';
-        const st = { sz: /info|rating|total/.test(cls) || !noBorder ? 12 : 13, b: td.tagName === 'TH' || /dom/.test(trc), color: /dom/.test(trc) ? '5A4210' : (td.classList.contains('mark') ? '0E6B5C' : '') };
+        if (td.dataset.bg) fill = td.dataset.bg.replace('#', '').toUpperCase() === 'FFFFFF' ? '' : td.dataset.bg.replace('#', '').toUpperCase();
+        const st = { sz: /tfm/.test(cls) ? (td.style.fontSize ? parseFloat(td.style.fontSize) : 10.5) : /info|rating|total/.test(cls) || !noBorder ? 12 : 13, b: td.tagName === 'TH' || /dom/.test(trc) || td.dataset.b === '1', color: /dom/.test(trc) ? '5A4210' : (td.classList.contains('mark') ? '0E6B5C' : '') };
+        if (td.dataset.fg) st.color = td.dataset.fg.replace('#', '').toUpperCase();
         const center = td.classList.contains('mark') || td.classList.contains('lvh') || td.classList.contains('n') || td.classList.contains('hc') || /total|signs/.test(cls) || td.getAttribute('align') === 'center' || td.style.textAlign === 'center';
         const jc = center ? 'center' : (td.getAttribute('align') === 'left' ? 'left' : '');
         let inner = '';

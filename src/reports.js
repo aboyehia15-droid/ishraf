@@ -25,11 +25,11 @@ function showReport(o) { o.text = o.text || o.title; openPreview(o); }
 
 /* ---------- السجل الكامل ---------- */
 function reportPortfolioDlg() {
-  modal(`<h3>📘 سجل المتابعة الإشرافية الكامل</h3><div class="fld"><label>البنود المضمنة</label><div class="checks">${[1, 2, 3, 4, 5, 0].map(b => `<label class="ck"><input type="checkbox" name="pb" value="${b}" ${b ? 'checked' : ''}> ${b ? 'البند ' + b + ': ' : ''}${BND_NAMES[b]}</label>`).join('')}</div></div>
+  modal(`<h3>📘 سجل المتابعة الإشرافية الكامل</h3><div class="fld"><label>البنود المضمنة</label><div class="checks">${[1, 2, 3, 4, 5, 6, 0].map(b => `<label class="ck"><input type="checkbox" name="pb" value="${b}" ${b ? 'checked' : ''}> ${b && b < 6 ? 'البند ' + b + ': ' : ''}${BND_NAMES[b]}</label>`).join('')}</div></div>
   <div class="checks"><label class="ck"><input type="checkbox" id="pOnly" checked> المعتمد فقط (وإلا تُضمَّن المسودات)</label><label class="ck"><input type="checkbox" id="pImgs" checked> تضمين الصور والشواهد المرفقة</label><label class="ck"><input type="checkbox" id="pFull" checked> تضمين السجلات كاملة (وإلا فهرس فقط)</label></div>
   <div class="mbtns"><button class="btn" onclick="reportPortfolio({b:$$('input[name=pb]:checked').map(x=>+x.value),only:$('#pOnly').checked,imgs:$('#pImgs').checked,full:$('#pFull').checked});closeModal()">إنشاء</button><button class="btn ghost" onclick="closeModal()">إلغاء</button></div>`);
 }
-function reportPortfolio(o = { b: [1, 2, 3, 4, 5], only: false, imgs: true, full: true }) {
+function reportPortfolio(o = { b: [1, 2, 3, 4, 5, 6], only: false, imgs: true, full: true }) {
   const recs = REC().filter(r => inRange(r) && (!o.only || r.status === 'معتمد') && o.b.includes(TPL[r.tpl].b)).sort((a, b) => TPL[a.tpl].b - TPL[b.tpl].b || a.tpl.localeCompare(b.tpl) || recDate(a).localeCompare(recDate(b)));
   const evs = BNOD.flatMap(b => b.ev); const covered = evs.filter(e => evCount(e).ok).length;
   let h = `<div class="cover"><div class="ct">سجل المتابعة الإشرافية</div><div class="cs">${esc(S.settings.orgLeft)}</div><div class="cs">${esc(S.settings.orgRight)}</div><div class="cs">العام الدراسي ${esc(S.settings.year)} ${esc(S.settings.term || '')}</div>${rangeTxt() ? `<div class="cs">${rangeTxt()}</div>` : ''}<div class="cs" style="margin-top:30px">المشرف: <b>${esc(S.settings.supervisor || '..............................')}</b></div>
@@ -117,12 +117,12 @@ function reportSatisfaction() {
 }
 function reportStats() {
   const recs = REC().filter(inRange); const sc = recs.map(recScore).filter(x => x?.pct != null);
-  const byB = [1, 2, 3, 4, 5, 0].map(b => [b, recs.filter(r => TPL[r.tpl].b === b).length]);
+  const byB = [1, 2, 3, 4, 5, 6, 0].map(b => [b, recs.filter(r => TPL[r.tpl].b === b).length]);
   const byTpl = TEMPLATES.map(t => [t, recs.filter(r => r.tpl === t.id).length]).filter(x => x[1]);
   const kib = S.circles.filter(c => c.ctype === 'كبار').length, sig = S.circles.filter(c => c.ctype === 'صغار').length;
   showReport({ title: 'التقرير الإحصائي العام', body: `<div class="doc-title">التقرير الإحصائي العام للمتابعة الإشرافية</div>${rangeTxt() ? `<div class="doc-sub">${rangeTxt()}</div>` : ''}
   <div class="kpis"><div><b>${S.teachers.length}</b>معلم</div><div><b>${S.circles.length}</b>حلقة (${kib} كبار / ${sig} صغار)</div><div><b>${S.students.length}</b>طالب</div><div><b>${recs.length}</b>سجل</div><div><b>${sc.length ? round1(sc.reduce((a, b) => a + b.pct, 0) / sc.length) + '%' : '—'}</b>متوسط النتائج</div></div>
-  <div class="dsec"><div class="dsec-t">السجلات حسب البنود</div><table class="dtbl"><tr><th>البند</th><th>عدد السجلات</th></tr>${byB.map(([b, n]) => `<tr><td>${b ? 'البند ' + b + ': ' : ''}${BND_NAMES[b]}</td><td>${n}</td></tr>`).join('')}</table></div>
+  <div class="dsec"><div class="dsec-t">السجلات حسب البنود</div><table class="dtbl"><tr><th>البند</th><th>عدد السجلات</th></tr>${byB.map(([b, n]) => `<tr><td>${b && b < 6 ? 'البند ' + b + ': ' : ''}${BND_NAMES[b]}</td><td>${n}</td></tr>`).join('')}</table></div>
   <div class="dsec"><div class="dsec-t">السجلات حسب النموذج</div><table class="dtbl"><tr><th>النموذج</th><th>العدد</th></tr>${byTpl.map(([t, n]) => `<tr><td>${esc(t.title)} <bdi dir="ltr">(${t.id})</bdi></td><td>${n}</td></tr>`).join('')}</table></div>
   <div class="dsec"><div class="dsec-t">توزيع التقديرات</div><table class="dtbl"><tr><th>التقدير</th><th>العدد</th></tr>${GRADE_BANDS.map(g => `<tr><td>${g.l}</td><td>${sc.filter(x => x.grade.l === g.l).length}</td></tr>`).join('')}</table></div>
   <div class="dsec"><div class="dsec-t">مستويات الطلاب</div>${S.students.length ? levelDist(S.students) : '—'}</div>`, excel: () => [sheetRecords(recs)] });

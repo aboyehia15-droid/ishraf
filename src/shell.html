@@ -139,6 +139,8 @@ main#main{flex:1;padding:1.1rem;max-width:1300px;margin:0 auto;width:100%;min-wi
 #tipToast.show{transform:none;opacity:1;pointer-events:auto}#tipToast .tth{font-weight:800;color:#8a6417;font-size:.85rem;display:flex;justify-content:space-between;align-items:center;margin-bottom:.35rem}
 #tipToast .ttx{border:none;background:none;cursor:pointer;color:#999;font-size:.9rem}#tipToast .ttb{display:flex;gap:.6rem;align-items:center;font-size:1rem}#tipToast .tta{display:flex;gap:.3rem;margin-top:.5rem;flex-wrap:wrap}
 @media (max-width:900px){#tipToast{bottom:4.6rem;right:.7rem}}
+#updBar{position:fixed;top:0;left:50%;transform:translate(-50%,-120%);z-index:96;background:#1d2b28;color:#fff;padding:.5rem .9rem;border-radius:0 0 12px 12px;display:flex;gap:.5rem;align-items:center;transition:transform .3s;box-shadow:0 6px 20px rgba(0,0,0,.25)}#updBar.show{transform:translate(-50%,0)}#updBar .btn.ghost{background:transparent;color:#fff;border-color:#557}
+.tacard{border-right:4px solid #c39b56}
 #modal{position:fixed;inset:0;z-index:70;background:rgba(15,30,27,.45);display:none;align-items:flex-start;justify-content:center;padding:4vh 1rem;overflow:auto}#modal.show{display:flex}
 .mbox{background:#fff;border-radius:16px;padding:1.2rem;width:100%;max-width:620px;box-shadow:0 10px 40px rgba(0,0,0,.25)}.mbox.wide{max-width:980px}.mbox h3{margin-top:0}
 .mbtns{display:flex;gap:.5rem;flex-wrap:wrap;margin-top:1rem;justify-content:flex-start}
@@ -165,6 +167,7 @@ details.crit{border:1px solid var(--bd);border-radius:10px;padding:.5rem .8rem;m
   .rt-item{grid-template-columns:1fr}.lv{min-width:0;flex:1}.pvpage{padding:6mm;min-height:auto}.hbl{width:40%}
 }
 @media print{
+  *{-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}
   body>*:not(#preview){display:none !important}#preview{position:static;display:block !important;background:#fff}#preview .edbar{display:none}#pvBody{padding:0;overflow:visible}
   .pvpage{box-shadow:none;width:auto;min-height:0;padding:0;margin:0}.pvpage .pbreak{border:0;margin:0}
   body{background:#fff}tr,figure{page-break-inside:avoid}
@@ -214,11 +217,13 @@ details.crit{border:1px solid var(--bd);border-radius:10px;padding:.5rem .8rem;m
 <div id="dlg"></div>
 <div id="lock"></div>
 <div id="toast"></div>
+<div id="updBar">⬆️ يوجد تحديث جديد للتطبيق <button class="btn xs" onclick="applyUpdate()">تحديث الآن</button><button class="btn xs ghost" onclick="this.parentElement.classList.remove('show')">لاحقًا</button></div>
 <div id="tipToast"></div>
 <div id="vbar"><span class="dot"></span><span id="vtext">أستمع…</span><button onclick="stopListen()">إيقاف</button></div>
 <button id="vhelp" onclick="voiceHelp()">الأوامر</button>
 <button id="vfab" title="أمر صوتي" onclick="voiceCommand()">🎤</button>
 <script>
+const APP_VERSION = "__APP_VERSION__";
 const LOGO_RIGHT = "__LOGO_RIGHT__";
 const LOGO_LEFT = "__LOGO_LEFT__";
 __JS__

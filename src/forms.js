@@ -93,6 +93,9 @@ function fieldEdit(f, rec) {
     case 'scorecmp': return `<div class="fld wide" data-wrap="${f.k}">${cmpEdit(f, rec)}</div>`;
     case 'consistency': return `<div class="fld wide" data-wrap="${f.k}">${consistencyHTML(rec)}</div>`;
     case 'files': return `<div class="fld wide">${lab}<div data-wrap="${f.k}">${filesEdit(f, rec)}</div></div>`;
+    case 'matrix': return `<div class="fld wide" data-wrap="${f.k}">${matrixEdit(f, rec)}</div>`;
+    case 'models': return `<div class="fld wide" data-wrap="${f.k}">${modelsEdit(f, rec)}</div>`;
+    case 'tatotal': return `<div class="fld wide" data-wrap="${f.k}">${totalEdit(rec)}</div>`;
   }
   return '';
 }
