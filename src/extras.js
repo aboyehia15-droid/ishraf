@@ -138,21 +138,32 @@ async function setPin() {
 }
 
 /* ===================== المزامنة السحابية (Google Drive عبر Apps Script) ===================== */
-const SYNC_SCRIPT = `// خادم مزامنة «سجل المتابعة الإشرافية» — الإصدار 2 (الدخول بالاسم والرمز من أي جهاز)
+const SYNC_SCRIPT = `// خادم مزامنة «سجل المتابعة الإشرافية» — الإصدار 3 (الدخول باسم الدخول والرمز دون إظهار الأسماء)
 const KEY = 'ضع-هنا-كلمة-سر-خاصة'; // كلمة سر المدير (احتياطية)
 const FILE = 'ishraf-data.json';
 function file_() { const it = DriveApp.getFilesByName(FILE); return it.hasNext() ? it.next() : DriveApp.createFile(FILE, '{}', 'application/json'); }
 function out_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
 function read_() { return JSON.parse(file_().getBlob().getDataAsString() || '{}'); }
 function users_(st) { return ((st.settings || {}).users || []).filter(function (u) { return u.active !== false; }); }
+function nm_(x) { return String(x || '').trim().replace(/\\s+/g, ' ').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').toLowerCase(); }
+function dg_(x) { return String(x || '').replace(/[٠-٩]/g, function (d) { return '٠١٢٣٤٥٦٧٨٩'.indexOf(d); }).replace(/\\D/g, '').replace(/^(00)?966/, '').replace(/^0/, ''); }
 function auth_(p, st) {
   if (p.key && p.key === KEY) return true;
   if (p.uid && p.ph) { var u = users_(st).filter(function (x) { return x.id === p.uid; })[0]; return !!u && u.pinHash === p.ph; }
   return false;
 }
+function login_(p, st) {
+  var c = CacheService.getScriptCache(), ck = 'f_' + nm_(p.login).slice(0, 40), n = +(c.get(ck) || 0);
+  if (n >= 10) return out_({ ok: false, error: 'locked' });
+  var n2 = nm_(p.login), d2 = dg_(p.login);
+  var u = users_(st).filter(function (x) { return (x.login && nm_(x.login) === n2) || (d2.length >= 8 && x.phone && dg_(x.phone) === d2) || nm_(x.name) === n2; })[0];
+  if (!u || u.pinHash !== p.ph) { c.put(ck, String(n + 1), 900); return out_({ ok: false, error: 'login' }); }
+  c.remove(ck); return out_({ ok: true, uid: u.id, state: st });
+}
 function doGet(e) {
   var p = e.parameter, st = read_();
-  if (p.users) return out_({ ok: true, v: 2, org: (st.settings || {}).orgLeft || '', app: (st.settings || {}).appName || '', users: users_(st).map(function (u) { return { id: u.id, name: u.name, role: u.role }; }) });
+  if (p.status) return out_({ ok: true, v: 3, hasUsers: users_(st).length > 0 });
+  if (p.login) return login_(p, st);
   if (!auth_(p, st)) return out_({ ok: false, error: 'key' });
   if (p.meta) { var f = file_(); return out_({ ok: true, at: f.getLastUpdated().toISOString(), size: f.getSize() }); }
   return out_({ ok: true, state: st });
@@ -216,7 +227,7 @@ function syncSettingsCard() {
 /* ربط جهاز جديد بالبيانات نفسها */
 function linkDevice() {
   const link = inviteLink();
-  modal(`<h3>📱 ربط جهاز آخر بالبيانات نفسها</h3><p>افتح هذا الرابط على الجهاز الآخر (جوالك مثلًا)، فتظهر قائمة الأسماء مباشرة: اختر اسمك وأدخل رمزك فتظهر كل البيانات.</p>
+  modal(`<h3>📱 ربط جهاز آخر بالبيانات نفسها</h3><p>افتح هذا الرابط على الجهاز الآخر (جوالك مثلًا)، ثم اكتب اسم الدخول والرمز، فتظهر كل البيانات.</p>
   <textarea id="lnkT" rows="4" dir="ltr" readonly>${esc(link)}</textarea>
   <div class="mbtns"><a class="btn wa" target="_blank" href="https://wa.me/?text=${encodeURIComponent('رابط ربط جهازي بتطبيق المتابعة الإشرافية:\n' + link)}">إرساله لنفسي بالواتساب</a><button class="btn ghost" onclick="try{navigator.clipboard.writeText($('#lnkT').value).then(()=>toast('تم النسخ'))}catch(e){}">📋 نسخ</button><button class="btn ghost" onclick="closeModal()">إغلاق</button></div>
   `);
