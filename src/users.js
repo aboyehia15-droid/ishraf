@@ -23,6 +23,8 @@ const ROLES = {
   'مخصص': []
 };
 let CUR = null; // المستخدم الحالي
+let AUTH = { id: '', ph: '' }; // مصادقة المزامنة بالاسم والرمز
+const DEFAULT_SYNC_URL = 'https://script.google.com/macros/s/AKfycbxjXlYLWpLx13VXoG0jGS-Z6p80X7aJ3HUn2VEe0jGm3azKOQdm0r2LCbx9zG0Qv8LnjQ/exec';
 const usersOn = () => (S.settings.users || []).some(u => u.active !== false);
 const UOBJ = id => (S.settings.users || []).find(u => u.id === id);
 function can(p) { if (!usersOn()) return true; if (!CUR) return false; if (CUR.role === 'مدير النظام') return true; return (CUR.perms || []).includes(p); }
@@ -43,9 +45,9 @@ const curName = () => CUR?.name || S.settings.supervisor || '';
 function canEditRec(rec) { if (!usersOn()) return true; if (rec.isNew) return can('rec_add'); if (can('rec_edit_all')) return true; return rec.createdBy === CUR?.id && can('rec_add'); }
 
 /* شاشة الدخول */
-function loginScreen() {
+function loginScreen(cloudUsers) {
   return new Promise(res => {
-    const users = (S.settings.users || []).filter(u => u.active !== false);
+    const users = cloudUsers || (S.settings.users || []).filter(u => u.active !== false);
     const d = $('#lock');
     const draw = sel => {
       d.innerHTML = `<div class="lockbox"><img src="${logoL()}" height="80"><h2>${esc(S.settings.appName)}</h2><p class="muted small">${esc(S.settings.orgLeft)}</p>
@@ -56,7 +58,15 @@ function loginScreen() {
       if (!sel) { $$('.ubtn', d).forEach(b => b.onclick = () => draw(users.find(u => u.id === b.dataset.u))); return; }
       setTimeout(() => $('#pinIn').focus(), 80);
       const go = async () => {
-        if (await hashPin($('#pinIn').value) === sel.pinHash) { CUR = sel; audit('دخول', 'جلسة', sel.name, navigator.userAgent.match(/(iPhone|iPad|Android|Windows|Mac)/)?.[0] || ''); persist(); if ($('#pinRem').checked) DB.set('session', { id: sel.id, at: Date.now() }); d.classList.remove('show'); sel.lastLogin = new Date().toISOString(); res(); }
+        const ph = await hashPin(toEnDigits($('#pinIn').value.trim()));
+        if (cloudUsers) {
+          $('#pinGo').disabled = true; $('#pinErr').textContent = 'جارٍ التحقق وجلب البيانات…';
+          try { const r = await fetch(S.settings.syncUrl + (S.settings.syncUrl.includes('?') ? '&' : '?') + 'uid=' + encodeURIComponent(sel.id) + '&ph=' + encodeURIComponent(ph)); const j = await r.json();
+            if (!j.ok) { $('#pinGo').disabled = false; $('#pinErr').textContent = 'رمز غير صحيح'; $('#pinIn').value = ''; return; }
+            adoptState(mergeStates(j.state, S)); S.settings.autoSync = true; S.settings.lastSync = j.state.savedAt || ''; DB.set('state', S); sel = UOBJ(sel.id) || sel;
+          } catch (e) { $('#pinGo').disabled = false; $('#pinErr').textContent = 'تعذر الاتصال بالإنترنت — حاول مرة أخرى'; return; }
+        }
+        if (ph === sel.pinHash) { CUR = sel; AUTH = { id: sel.id, ph }; audit('دخول', 'جلسة', sel.name, navigator.userAgent.match(/(iPhone|iPad|Android|Windows|Mac)/)?.[0] || ''); persist(); DB.set('session', { id: sel.id, at: $('#pinRem').checked ? Date.now() : 0, ph }); d.classList.remove('show'); sel.lastLogin = new Date().toISOString(); res(); }
         else { $('#pinErr').textContent = 'رمز غير صحيح'; $('#pinIn').value = ''; }
       };
       $('#pinGo').onclick = go; $('#pinIn').onkeydown = e => { if (e.key === 'Enter') go(); }; $('#pinBack').onclick = () => draw(null);
@@ -65,11 +75,20 @@ function loginScreen() {
   });
 }
 async function startSession() {
-  if (!usersOn()) { CUR = null; if (S.settings.pinHash) await lockScreen(); return; }
-  const ses = await DB.get('session'); const u = ses && UOBJ(ses.id);
+  if (!S.settings.syncUrl && DEFAULT_SYNC_URL) S.settings.syncUrl = DEFAULT_SYNC_URL;
+  const ses = await DB.get('session'); if (ses?.ph) AUTH = { id: ses.id, ph: ses.ph };
+  if (!usersOn()) {
+    // جهاز جديد: اجلب قائمة الأسماء من السحابة مباشرة
+    if (S.settings.syncUrl && !S.settings.syncKey) {
+      try { const r = await fetch(S.settings.syncUrl + (S.settings.syncUrl.includes('?') ? '&' : '?') + 'users=1'); const j = await r.json();
+        if (j.ok && (j.users || []).length) { await loginScreen(j.users); return; } } catch (e) { toast('تعذر الاتصال بالسحابة — يعمل التطبيق على هذا الجهاز فقط الآن', 4000); }
+    }
+    CUR = null; if (S.settings.pinHash) await lockScreen(); return;
+  }
+  const u = ses && UOBJ(ses.id);
   if (u && u.active !== false && ses.at > Date.now() - 30 * 864e5) CUR = u; else await loginScreen();
 }
-async function logout() { audit('خروج', 'جلسة', CUR?.name || ''); persist(); await DB.set('session', null); CUR = null; closeModal(); await loginScreen(); afterLogin(); }
+async function logout() { audit('خروج', 'جلسة', CUR?.name || ''); persist(); if (syncReady()) await syncPush(true); await DB.set('session', AUTH.ph ? { id: AUTH.id, at: 0, ph: AUTH.ph } : null); CUR = null; closeModal(); await loginScreen(); afterLogin(); }
 function afterLogin() { applyPermClasses(); loadTipPrefs().then(() => { renderNav(); render(); startTipTimer(); }); renderNav(); render(); updateUserBadge(); }
 function updateUserBadge() { const b = $('#userBadge'); if (!b) return; if (CUR) { b.style.display = ''; b.innerHTML = `👤 ${esc(CUR.name.split(' ')[0])}`; } else b.style.display = 'none'; }
 function userMenu() {
@@ -128,12 +147,12 @@ async function saveUser(id) {
 }
 async function delUser(id) { if (!(await confirmBox('حذف هذا المستخدم؟ ستبقى سجلاته محفوظة باسمه.', 'حذف'))) return; audit('حذف', 'مستخدم', UOBJ(id)?.name || ''); markDeleted(id); S.settings.users = S.settings.users.filter(u => u.id !== id); S.settings._at = new Date().toISOString(); persist(); closeModal(); render(); }
 const APP_URL = 'https://ibntymyah-ishraf.pages.dev/';
-function inviteLink() { if (!syncReady()) return APP_URL; return APP_URL + '#join=' + btoa(unescape(encodeURIComponent(JSON.stringify({ u: S.settings.syncUrl, k: S.settings.syncKey })))); }
+function inviteLink() { return APP_URL; }
 function inviteUser(id, pin) {
   const u = UOBJ(id); if (!u) return;
   const link = inviteLink();
   const msg = `السلام عليكم ورحمة الله\nأخي الفاضل ${u.name}\nتمت إضافتك في «${S.settings.appName}» — ${S.settings.orgLeft} بصفة: ${u.role}.\n\n🔗 رابط الدخول:\n${link}\n\n👤 اختر اسمك: ${u.name}\n🔑 رمز الدخول: ${pin || '(يُرسل لك على حدة)'}\n\nبعد فتح الرابط اختر «إضافة إلى الشاشة الرئيسية» ليصبح تطبيقًا على جوالك.\n${curName() ? '\n' + curName() : ''}`;
-  modal(`<h3>📨 دعوة ${esc(u.name)}</h3>${!syncReady() ? `<p class="hintbar">⚠️ المزامنة السحابية غير مفعّلة بعد، فلن يرى المشرف بياناتك من جهازه. فعّلها من الإعدادات أولًا ثم أرسل الدعوة.</p>` : '<p class="muted small">الرابط يتضمن إعداد المزامنة تلقائيًا، فيجد المشرف البيانات جاهزة عند أول فتح. أرسله له وحده.</p>'}
+  modal(`<h3>📨 دعوة ${esc(u.name)}</h3><p class="muted small">يفتح المشرف الرابط من أي جهاز فتظهر له قائمة الأسماء، يختار اسمه ويدخل رمزه فيجد البيانات جاهزة.</p>
   <textarea id="invT" rows="11">${esc(msg)}</textarea>
   <div class="mbtns">${u.phone ? `<a class="btn wa" target="_blank" href="https://wa.me/${intlPhone(u.phone)}?text=${encodeURIComponent(msg)}">إرسال واتساب إلى ${esc(u.name)}</a>` : `<a class="btn wa" target="_blank" href="https://wa.me/?text=${encodeURIComponent(msg)}">واتساب</a>`}<button class="btn ghost" onclick="try{navigator.clipboard.writeText($('#invT').value).then(()=>toast('تم النسخ'))}catch(e){}">📋 نسخ</button><button class="btn ghost" onclick="closeModal()">إغلاق</button></div>`);
 }

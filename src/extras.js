@@ -138,25 +138,39 @@ async function setPin() {
 }
 
 /* ===================== المزامنة السحابية (Google Drive عبر Apps Script) ===================== */
-const SYNC_SCRIPT = `// خادم مزامنة «سجل المتابعة الإشرافية» — يحفظ البيانات في ملف داخل Google Drive
-const KEY = 'ضع-هنا-كلمة-سر-خاصة'; // نفس الكلمة في إعدادات التطبيق
+const SYNC_SCRIPT = `// خادم مزامنة «سجل المتابعة الإشرافية» — الإصدار 2 (الدخول بالاسم والرمز من أي جهاز)
+const KEY = 'ضع-هنا-كلمة-سر-خاصة'; // كلمة سر المدير (احتياطية)
 const FILE = 'ishraf-data.json';
 function file_() { const it = DriveApp.getFilesByName(FILE); return it.hasNext() ? it.next() : DriveApp.createFile(FILE, '{}', 'application/json'); }
 function out_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
+function read_() { return JSON.parse(file_().getBlob().getDataAsString() || '{}'); }
+function users_(st) { return ((st.settings || {}).users || []).filter(function (u) { return u.active !== false; }); }
+function auth_(p, st) {
+  if (p.key && p.key === KEY) return true;
+  if (p.uid && p.ph) { var u = users_(st).filter(function (x) { return x.id === p.uid; })[0]; return !!u && u.pinHash === p.ph; }
+  return false;
+}
 function doGet(e) {
-  if ((e.parameter.key || '') !== KEY) return out_({ ok: false, error: 'key' });
-  const f = file_(); if (e.parameter.meta) return out_({ ok: true, at: f.getLastUpdated().toISOString(), size: f.getSize() });
-  return out_({ ok: true, state: JSON.parse(f.getBlob().getDataAsString() || '{}') });
+  var p = e.parameter, st = read_();
+  if (p.users) return out_({ ok: true, v: 2, org: (st.settings || {}).orgLeft || '', app: (st.settings || {}).appName || '', users: users_(st).map(function (u) { return { id: u.id, name: u.name, role: u.role }; }) });
+  if (!auth_(p, st)) return out_({ ok: false, error: 'key' });
+  if (p.meta) { var f = file_(); return out_({ ok: true, at: f.getLastUpdated().toISOString(), size: f.getSize() }); }
+  return out_({ ok: true, state: st });
 }
 function doPost(e) {
-  const j = JSON.parse(e.postData.contents);
-  if (j.key !== KEY) return out_({ ok: false, error: 'key' });
-  const lock = LockService.getScriptLock(); lock.waitLock(20000);
-  try { file_().setContent(JSON.stringify(j.state)); return out_({ ok: true, at: new Date().toISOString() }); } finally { lock.releaseLock(); }
+  var j = JSON.parse(e.postData.contents);
+  var lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    var st = read_(); var first = !users_(st).length && j.key === KEY;
+    if (!first && !auth_(j, st)) return out_({ ok: false, error: 'key' });
+    file_().setContent(JSON.stringify(j.state)); return out_({ ok: true, at: new Date().toISOString() });
+  } finally { lock.releaseLock(); }
 }`;
 let syncTimer = null, syncBusy = false;
-function syncReady() { return S.settings.syncUrl && S.settings.syncKey; }
-const syncGetUrl = () => S.settings.syncUrl + (S.settings.syncUrl.includes('?') ? '&' : '?') + 'key=' + encodeURIComponent(S.settings.syncKey);
+function syncReady() { return !!(S.settings.syncUrl && (S.settings.syncKey || (CUR && AUTH.ph && AUTH.id === CUR.id))); }
+function authQS() { return S.settings.syncKey ? 'key=' + encodeURIComponent(S.settings.syncKey) : 'uid=' + encodeURIComponent(AUTH.id) + '&ph=' + encodeURIComponent(AUTH.ph); }
+function authBody() { return S.settings.syncKey ? { key: S.settings.syncKey } : { uid: AUTH.id, ph: AUTH.ph }; }
+const syncGetUrl = () => S.settings.syncUrl + (S.settings.syncUrl.includes('?') ? '&' : '?') + authQS();
 async function syncFetchRemote() { const r = await fetch(syncGetUrl()); const j = await r.json(); if (!j.ok) throw new Error(j.error === 'key' ? 'كلمة السر غير صحيحة' : 'فشل'); return j.state; }
 function adoptState(st) { const keepCur = CUR?.id; S = Object.assign({ teachers: [], circles: [], students: [], records: [], recipients: [], deleted: {}, audit: [] }, st); if (keepCur) CUR = UOBJ(keepCur) || CUR; DB.set('state', S); }
 async function syncPush(silent) {
@@ -164,9 +178,9 @@ async function syncPush(silent) {
   try {
     let remote = null; try { remote = await syncFetchRemote(); } catch (e) { if (/كلمة السر/.test(e.message)) throw e; }
     const merged = mergeStates(remote, S); merged.savedAt = new Date().toISOString();
-    const r = await fetch(S.settings.syncUrl, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ key: S.settings.syncKey, state: merged }) });
+    const r = await fetch(S.settings.syncUrl, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(Object.assign(authBody(), { state: merged })) });
     const j = await r.json(); if (!j.ok) throw new Error(j.error || 'فشل');
-    merged.settings.lastSync = j.at; adoptState(merged); if (!ED && !$('#modal').classList.contains('show')) render();
+    merged.settings.lastSync = j.at; adoptState(merged); if (CUR && !S.settings.syncKey && CUR.pinHash !== AUTH.ph) { AUTH.ph = CUR.pinHash; DB.set('session', { id: CUR.id, at: Date.now(), ph: AUTH.ph }); } if (!ED && !$('#modal').classList.contains('show')) render();
     setSyncBadge('☁️✓'); if (!silent) toast('تمت المزامنة مع السحابة'); return true;
   } catch (e) { setSyncBadge('☁️✗'); if (!silent) toast('تعذرت المزامنة: ' + e.message, 4000); return false; } finally { syncBusy = false; }
 }
@@ -202,13 +216,13 @@ function syncSettingsCard() {
 /* ربط جهاز جديد بالبيانات نفسها */
 function linkDevice() {
   const link = inviteLink();
-  modal(`<h3>📱 ربط جهاز آخر بالبيانات نفسها</h3><p>افتح هذا الرابط على الجهاز الآخر (جوالك مثلًا)، فيتصل بالسحابة تلقائيًا ويجلب كل البيانات، ثم تدخل باسمك ورمزك.</p>
+  modal(`<h3>📱 ربط جهاز آخر بالبيانات نفسها</h3><p>افتح هذا الرابط على الجهاز الآخر (جوالك مثلًا)، فتظهر قائمة الأسماء مباشرة: اختر اسمك وأدخل رمزك فتظهر كل البيانات.</p>
   <textarea id="lnkT" rows="4" dir="ltr" readonly>${esc(link)}</textarea>
   <div class="mbtns"><a class="btn wa" target="_blank" href="https://wa.me/?text=${encodeURIComponent('رابط ربط جهازي بتطبيق المتابعة الإشرافية:\n' + link)}">إرساله لنفسي بالواتساب</a><button class="btn ghost" onclick="try{navigator.clipboard.writeText($('#lnkT').value).then(()=>toast('تم النسخ'))}catch(e){}">📋 نسخ</button><button class="btn ghost" onclick="closeModal()">إغلاق</button></div>
-  <p class="muted small">⚠️ الرابط يحمل مفتاح المزامنة، فأرسله لنفسك أو لمشرف موثوق فقط. إن كان التطبيق مثبتًا على الجوال فافتح الرابط في المتصفح أولًا، ثم افتح التطبيق المثبت.</p>`);
+  `);
 }
 function connectCard() {
-  if (syncReady() || S.records.length || S.teachers.length || (S.settings.users || []).length) return '';
+  if (DEFAULT_SYNC_URL || syncReady() || S.records.length || S.teachers.length || (S.settings.users || []).length) return '';
   return `<div class="card" style="border-right:4px solid var(--acc)"><h3>☁️ هل بيانات المجمع موجودة على جهاز آخر؟</h3><p class="muted small">إن كنت تستخدم التطبيق على اللابتوب مثلًا، فاربط هذا الجهاز بالسحابة لتظهر البيانات نفسها هنا. <b>لا تُدخل اسمك من جديد.</b></p>
   <div class="fgrid"><div class="fld wide"><label>رابط خادم المزامنة (ينتهي بـ /exec)</label><input id="cnU" dir="ltr" placeholder="https://script.google.com/macros/s/.../exec"></div><div class="fld"><label>كلمة السر</label><input id="cnK" type="password"></div></div>
   <div class="acts" style="margin-top:.6rem"><button class="btn" onclick="connectNow()">🔗 ربط وجلب البيانات</button></div><p class="muted small">أو الأسهل: من الجهاز الأول افتح الإعدادات ← المزامنة ← «📱 ربط جهاز آخر» وأرسل الرابط لنفسك.</p></div>`;

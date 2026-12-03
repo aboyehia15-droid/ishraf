@@ -2644,25 +2644,39 @@ async function setPin() {
 }
 
 /* ===================== المزامنة السحابية (Google Drive عبر Apps Script) ===================== */
-const SYNC_SCRIPT = `// خادم مزامنة «سجل المتابعة الإشرافية» — يحفظ البيانات في ملف داخل Google Drive
-const KEY = 'ضع-هنا-كلمة-سر-خاصة'; // نفس الكلمة في إعدادات التطبيق
+const SYNC_SCRIPT = `// خادم مزامنة «سجل المتابعة الإشرافية» — الإصدار 2 (الدخول بالاسم والرمز من أي جهاز)
+const KEY = 'ضع-هنا-كلمة-سر-خاصة'; // كلمة سر المدير (احتياطية)
 const FILE = 'ishraf-data.json';
 function file_() { const it = DriveApp.getFilesByName(FILE); return it.hasNext() ? it.next() : DriveApp.createFile(FILE, '{}', 'application/json'); }
 function out_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
+function read_() { return JSON.parse(file_().getBlob().getDataAsString() || '{}'); }
+function users_(st) { return ((st.settings || {}).users || []).filter(function (u) { return u.active !== false; }); }
+function auth_(p, st) {
+  if (p.key && p.key === KEY) return true;
+  if (p.uid && p.ph) { var u = users_(st).filter(function (x) { return x.id === p.uid; })[0]; return !!u && u.pinHash === p.ph; }
+  return false;
+}
 function doGet(e) {
-  if ((e.parameter.key || '') !== KEY) return out_({ ok: false, error: 'key' });
-  const f = file_(); if (e.parameter.meta) return out_({ ok: true, at: f.getLastUpdated().toISOString(), size: f.getSize() });
-  return out_({ ok: true, state: JSON.parse(f.getBlob().getDataAsString() || '{}') });
+  var p = e.parameter, st = read_();
+  if (p.users) return out_({ ok: true, v: 2, org: (st.settings || {}).orgLeft || '', app: (st.settings || {}).appName || '', users: users_(st).map(function (u) { return { id: u.id, name: u.name, role: u.role }; }) });
+  if (!auth_(p, st)) return out_({ ok: false, error: 'key' });
+  if (p.meta) { var f = file_(); return out_({ ok: true, at: f.getLastUpdated().toISOString(), size: f.getSize() }); }
+  return out_({ ok: true, state: st });
 }
 function doPost(e) {
-  const j = JSON.parse(e.postData.contents);
-  if (j.key !== KEY) return out_({ ok: false, error: 'key' });
-  const lock = LockService.getScriptLock(); lock.waitLock(20000);
-  try { file_().setContent(JSON.stringify(j.state)); return out_({ ok: true, at: new Date().toISOString() }); } finally { lock.releaseLock(); }
+  var j = JSON.parse(e.postData.contents);
+  var lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    var st = read_(); var first = !users_(st).length && j.key === KEY;
+    if (!first && !auth_(j, st)) return out_({ ok: false, error: 'key' });
+    file_().setContent(JSON.stringify(j.state)); return out_({ ok: true, at: new Date().toISOString() });
+  } finally { lock.releaseLock(); }
 }`;
 let syncTimer = null, syncBusy = false;
-function syncReady() { return S.settings.syncUrl && S.settings.syncKey; }
-const syncGetUrl = () => S.settings.syncUrl + (S.settings.syncUrl.includes('?') ? '&' : '?') + 'key=' + encodeURIComponent(S.settings.syncKey);
+function syncReady() { return !!(S.settings.syncUrl && (S.settings.syncKey || (CUR && AUTH.ph && AUTH.id === CUR.id))); }
+function authQS() { return S.settings.syncKey ? 'key=' + encodeURIComponent(S.settings.syncKey) : 'uid=' + encodeURIComponent(AUTH.id) + '&ph=' + encodeURIComponent(AUTH.ph); }
+function authBody() { return S.settings.syncKey ? { key: S.settings.syncKey } : { uid: AUTH.id, ph: AUTH.ph }; }
+const syncGetUrl = () => S.settings.syncUrl + (S.settings.syncUrl.includes('?') ? '&' : '?') + authQS();
 async function syncFetchRemote() { const r = await fetch(syncGetUrl()); const j = await r.json(); if (!j.ok) throw new Error(j.error === 'key' ? 'كلمة السر غير صحيحة' : 'فشل'); return j.state; }
 function adoptState(st) { const keepCur = CUR?.id; S = Object.assign({ teachers: [], circles: [], students: [], records: [], recipients: [], deleted: {}, audit: [] }, st); if (keepCur) CUR = UOBJ(keepCur) || CUR; DB.set('state', S); }
 async function syncPush(silent) {
@@ -2670,9 +2684,9 @@ async function syncPush(silent) {
   try {
     let remote = null; try { remote = await syncFetchRemote(); } catch (e) { if (/كلمة السر/.test(e.message)) throw e; }
     const merged = mergeStates(remote, S); merged.savedAt = new Date().toISOString();
-    const r = await fetch(S.settings.syncUrl, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ key: S.settings.syncKey, state: merged }) });
+    const r = await fetch(S.settings.syncUrl, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(Object.assign(authBody(), { state: merged })) });
     const j = await r.json(); if (!j.ok) throw new Error(j.error || 'فشل');
-    merged.settings.lastSync = j.at; adoptState(merged); if (!ED && !$('#modal').classList.contains('show')) render();
+    merged.settings.lastSync = j.at; adoptState(merged); if (CUR && !S.settings.syncKey && CUR.pinHash !== AUTH.ph) { AUTH.ph = CUR.pinHash; DB.set('session', { id: CUR.id, at: Date.now(), ph: AUTH.ph }); } if (!ED && !$('#modal').classList.contains('show')) render();
     setSyncBadge('☁️✓'); if (!silent) toast('تمت المزامنة مع السحابة'); return true;
   } catch (e) { setSyncBadge('☁️✗'); if (!silent) toast('تعذرت المزامنة: ' + e.message, 4000); return false; } finally { syncBusy = false; }
 }
@@ -2708,13 +2722,13 @@ function syncSettingsCard() {
 /* ربط جهاز جديد بالبيانات نفسها */
 function linkDevice() {
   const link = inviteLink();
-  modal(`<h3>📱 ربط جهاز آخر بالبيانات نفسها</h3><p>افتح هذا الرابط على الجهاز الآخر (جوالك مثلًا)، فيتصل بالسحابة تلقائيًا ويجلب كل البيانات، ثم تدخل باسمك ورمزك.</p>
+  modal(`<h3>📱 ربط جهاز آخر بالبيانات نفسها</h3><p>افتح هذا الرابط على الجهاز الآخر (جوالك مثلًا)، فتظهر قائمة الأسماء مباشرة: اختر اسمك وأدخل رمزك فتظهر كل البيانات.</p>
   <textarea id="lnkT" rows="4" dir="ltr" readonly>${esc(link)}</textarea>
   <div class="mbtns"><a class="btn wa" target="_blank" href="https://wa.me/?text=${encodeURIComponent('رابط ربط جهازي بتطبيق المتابعة الإشرافية:\n' + link)}">إرساله لنفسي بالواتساب</a><button class="btn ghost" onclick="try{navigator.clipboard.writeText($('#lnkT').value).then(()=>toast('تم النسخ'))}catch(e){}">📋 نسخ</button><button class="btn ghost" onclick="closeModal()">إغلاق</button></div>
-  <p class="muted small">⚠️ الرابط يحمل مفتاح المزامنة، فأرسله لنفسك أو لمشرف موثوق فقط. إن كان التطبيق مثبتًا على الجوال فافتح الرابط في المتصفح أولًا، ثم افتح التطبيق المثبت.</p>`);
+  `);
 }
 function connectCard() {
-  if (syncReady() || S.records.length || S.teachers.length || (S.settings.users || []).length) return '';
+  if (DEFAULT_SYNC_URL || syncReady() || S.records.length || S.teachers.length || (S.settings.users || []).length) return '';
   return `<div class="card" style="border-right:4px solid var(--acc)"><h3>☁️ هل بيانات المجمع موجودة على جهاز آخر؟</h3><p class="muted small">إن كنت تستخدم التطبيق على اللابتوب مثلًا، فاربط هذا الجهاز بالسحابة لتظهر البيانات نفسها هنا. <b>لا تُدخل اسمك من جديد.</b></p>
   <div class="fgrid"><div class="fld wide"><label>رابط خادم المزامنة (ينتهي بـ /exec)</label><input id="cnU" dir="ltr" placeholder="https://script.google.com/macros/s/.../exec"></div><div class="fld"><label>كلمة السر</label><input id="cnK" type="password"></div></div>
   <div class="acts" style="margin-top:.6rem"><button class="btn" onclick="connectNow()">🔗 ربط وجلب البيانات</button></div><p class="muted small">أو الأسهل: من الجهاز الأول افتح الإعدادات ← المزامنة ← «📱 ربط جهاز آخر» وأرسل الرابط لنفسك.</p></div>`;
@@ -2746,6 +2760,8 @@ const ROLES = {
   'مخصص': []
 };
 let CUR = null; // المستخدم الحالي
+let AUTH = { id: '', ph: '' }; // مصادقة المزامنة بالاسم والرمز
+const DEFAULT_SYNC_URL = 'https://script.google.com/macros/s/AKfycbxjXlYLWpLx13VXoG0jGS-Z6p80X7aJ3HUn2VEe0jGm3azKOQdm0r2LCbx9zG0Qv8LnjQ/exec';
 const usersOn = () => (S.settings.users || []).some(u => u.active !== false);
 const UOBJ = id => (S.settings.users || []).find(u => u.id === id);
 function can(p) { if (!usersOn()) return true; if (!CUR) return false; if (CUR.role === 'مدير النظام') return true; return (CUR.perms || []).includes(p); }
@@ -2766,9 +2782,9 @@ const curName = () => CUR?.name || S.settings.supervisor || '';
 function canEditRec(rec) { if (!usersOn()) return true; if (rec.isNew) return can('rec_add'); if (can('rec_edit_all')) return true; return rec.createdBy === CUR?.id && can('rec_add'); }
 
 /* شاشة الدخول */
-function loginScreen() {
+function loginScreen(cloudUsers) {
   return new Promise(res => {
-    const users = (S.settings.users || []).filter(u => u.active !== false);
+    const users = cloudUsers || (S.settings.users || []).filter(u => u.active !== false);
     const d = $('#lock');
     const draw = sel => {
       d.innerHTML = `<div class="lockbox"><img src="${logoL()}" height="80"><h2>${esc(S.settings.appName)}</h2><p class="muted small">${esc(S.settings.orgLeft)}</p>
@@ -2779,7 +2795,15 @@ function loginScreen() {
       if (!sel) { $$('.ubtn', d).forEach(b => b.onclick = () => draw(users.find(u => u.id === b.dataset.u))); return; }
       setTimeout(() => $('#pinIn').focus(), 80);
       const go = async () => {
-        if (await hashPin($('#pinIn').value) === sel.pinHash) { CUR = sel; audit('دخول', 'جلسة', sel.name, navigator.userAgent.match(/(iPhone|iPad|Android|Windows|Mac)/)?.[0] || ''); persist(); if ($('#pinRem').checked) DB.set('session', { id: sel.id, at: Date.now() }); d.classList.remove('show'); sel.lastLogin = new Date().toISOString(); res(); }
+        const ph = await hashPin(toEnDigits($('#pinIn').value.trim()));
+        if (cloudUsers) {
+          $('#pinGo').disabled = true; $('#pinErr').textContent = 'جارٍ التحقق وجلب البيانات…';
+          try { const r = await fetch(S.settings.syncUrl + (S.settings.syncUrl.includes('?') ? '&' : '?') + 'uid=' + encodeURIComponent(sel.id) + '&ph=' + encodeURIComponent(ph)); const j = await r.json();
+            if (!j.ok) { $('#pinGo').disabled = false; $('#pinErr').textContent = 'رمز غير صحيح'; $('#pinIn').value = ''; return; }
+            adoptState(mergeStates(j.state, S)); S.settings.autoSync = true; S.settings.lastSync = j.state.savedAt || ''; DB.set('state', S); sel = UOBJ(sel.id) || sel;
+          } catch (e) { $('#pinGo').disabled = false; $('#pinErr').textContent = 'تعذر الاتصال بالإنترنت — حاول مرة أخرى'; return; }
+        }
+        if (ph === sel.pinHash) { CUR = sel; AUTH = { id: sel.id, ph }; audit('دخول', 'جلسة', sel.name, navigator.userAgent.match(/(iPhone|iPad|Android|Windows|Mac)/)?.[0] || ''); persist(); DB.set('session', { id: sel.id, at: $('#pinRem').checked ? Date.now() : 0, ph }); d.classList.remove('show'); sel.lastLogin = new Date().toISOString(); res(); }
         else { $('#pinErr').textContent = 'رمز غير صحيح'; $('#pinIn').value = ''; }
       };
       $('#pinGo').onclick = go; $('#pinIn').onkeydown = e => { if (e.key === 'Enter') go(); }; $('#pinBack').onclick = () => draw(null);
@@ -2788,11 +2812,20 @@ function loginScreen() {
   });
 }
 async function startSession() {
-  if (!usersOn()) { CUR = null; if (S.settings.pinHash) await lockScreen(); return; }
-  const ses = await DB.get('session'); const u = ses && UOBJ(ses.id);
+  if (!S.settings.syncUrl && DEFAULT_SYNC_URL) S.settings.syncUrl = DEFAULT_SYNC_URL;
+  const ses = await DB.get('session'); if (ses?.ph) AUTH = { id: ses.id, ph: ses.ph };
+  if (!usersOn()) {
+    // جهاز جديد: اجلب قائمة الأسماء من السحابة مباشرة
+    if (S.settings.syncUrl && !S.settings.syncKey) {
+      try { const r = await fetch(S.settings.syncUrl + (S.settings.syncUrl.includes('?') ? '&' : '?') + 'users=1'); const j = await r.json();
+        if (j.ok && (j.users || []).length) { await loginScreen(j.users); return; } } catch (e) { toast('تعذر الاتصال بالسحابة — يعمل التطبيق على هذا الجهاز فقط الآن', 4000); }
+    }
+    CUR = null; if (S.settings.pinHash) await lockScreen(); return;
+  }
+  const u = ses && UOBJ(ses.id);
   if (u && u.active !== false && ses.at > Date.now() - 30 * 864e5) CUR = u; else await loginScreen();
 }
-async function logout() { audit('خروج', 'جلسة', CUR?.name || ''); persist(); await DB.set('session', null); CUR = null; closeModal(); await loginScreen(); afterLogin(); }
+async function logout() { audit('خروج', 'جلسة', CUR?.name || ''); persist(); if (syncReady()) await syncPush(true); await DB.set('session', AUTH.ph ? { id: AUTH.id, at: 0, ph: AUTH.ph } : null); CUR = null; closeModal(); await loginScreen(); afterLogin(); }
 function afterLogin() { applyPermClasses(); loadTipPrefs().then(() => { renderNav(); render(); startTipTimer(); }); renderNav(); render(); updateUserBadge(); }
 function updateUserBadge() { const b = $('#userBadge'); if (!b) return; if (CUR) { b.style.display = ''; b.innerHTML = `👤 ${esc(CUR.name.split(' ')[0])}`; } else b.style.display = 'none'; }
 function userMenu() {
@@ -2851,12 +2884,12 @@ async function saveUser(id) {
 }
 async function delUser(id) { if (!(await confirmBox('حذف هذا المستخدم؟ ستبقى سجلاته محفوظة باسمه.', 'حذف'))) return; audit('حذف', 'مستخدم', UOBJ(id)?.name || ''); markDeleted(id); S.settings.users = S.settings.users.filter(u => u.id !== id); S.settings._at = new Date().toISOString(); persist(); closeModal(); render(); }
 const APP_URL = 'https://ibntymyah-ishraf.pages.dev/';
-function inviteLink() { if (!syncReady()) return APP_URL; return APP_URL + '#join=' + btoa(unescape(encodeURIComponent(JSON.stringify({ u: S.settings.syncUrl, k: S.settings.syncKey })))); }
+function inviteLink() { return APP_URL; }
 function inviteUser(id, pin) {
   const u = UOBJ(id); if (!u) return;
   const link = inviteLink();
   const msg = `السلام عليكم ورحمة الله\nأخي الفاضل ${u.name}\nتمت إضافتك في «${S.settings.appName}» — ${S.settings.orgLeft} بصفة: ${u.role}.\n\n🔗 رابط الدخول:\n${link}\n\n👤 اختر اسمك: ${u.name}\n🔑 رمز الدخول: ${pin || '(يُرسل لك على حدة)'}\n\nبعد فتح الرابط اختر «إضافة إلى الشاشة الرئيسية» ليصبح تطبيقًا على جوالك.\n${curName() ? '\n' + curName() : ''}`;
-  modal(`<h3>📨 دعوة ${esc(u.name)}</h3>${!syncReady() ? `<p class="hintbar">⚠️ المزامنة السحابية غير مفعّلة بعد، فلن يرى المشرف بياناتك من جهازه. فعّلها من الإعدادات أولًا ثم أرسل الدعوة.</p>` : '<p class="muted small">الرابط يتضمن إعداد المزامنة تلقائيًا، فيجد المشرف البيانات جاهزة عند أول فتح. أرسله له وحده.</p>'}
+  modal(`<h3>📨 دعوة ${esc(u.name)}</h3><p class="muted small">يفتح المشرف الرابط من أي جهاز فتظهر له قائمة الأسماء، يختار اسمه ويدخل رمزه فيجد البيانات جاهزة.</p>
   <textarea id="invT" rows="11">${esc(msg)}</textarea>
   <div class="mbtns">${u.phone ? `<a class="btn wa" target="_blank" href="https://wa.me/${intlPhone(u.phone)}?text=${encodeURIComponent(msg)}">إرسال واتساب إلى ${esc(u.name)}</a>` : `<a class="btn wa" target="_blank" href="https://wa.me/?text=${encodeURIComponent(msg)}">واتساب</a>`}<button class="btn ghost" onclick="try{navigator.clipboard.writeText($('#invT').value).then(()=>toast('تم النسخ'))}catch(e){}">📋 نسخ</button><button class="btn ghost" onclick="closeModal()">إغلاق</button></div>`);
 }
