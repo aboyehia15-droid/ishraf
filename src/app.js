@@ -61,6 +61,7 @@ PAGES.home = () => {
     ${kpi('👥', S.teachers.length, 'معلم', "go('teachers')")}${kpi('🕌', S.circles.length, 'حلقة', "go('circles')")}${kpi('🧒', S.students.length, 'طالب', "go('students')")}
     ${kpi('👁️', visits.length, 'زيارة إشرافية', "go('records',{tpl:'3-1',b:''})")}${kpi('🗂️', REC().length, 'سجل وشاهد', "go('records',{tpl:'',b:''})")}${kpi('📌', open.length, 'توصية مفتوحة', "go('recs')", open.filter(x => isOverdue(x.r)).length ? `<em>${open.filter(x => isOverdue(x.r)).length} متأخرة</em>` : '')}
   </div>
+  ${connectCard()}
   ${tipCard()}
   ${agendaCard()}
   <div class="card"><div class="card-h"><h3>📋 سجل المتابعة الإشرافية — اكتمال البنود والشواهد</h3><div class="prog"><div style="width:${cov}%"></div><span>${cov}% (${covered} من ${evs.length} شاهدًا)</span></div><button class="btn sm" onclick="reportPortfolio()">🖨️ طباعة السجل كاملًا</button></div>

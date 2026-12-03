@@ -175,12 +175,13 @@ async function syncPull(ask = true) {
   try {
     setSyncBadge('⏳'); const st = await syncFetchRemote();
     if (!st || !st.settings) { setSyncBadge('☁️'); return toast('لا توجد بيانات في السحابة بعد — استخدم «رفع»'); }
-    adoptState(mergeStates(st, S)); applyPermClasses(); renderNav(); render(); setSyncBadge('☁️✓'); toast('تم جلب البيانات ودمجها');
+    adoptState(mergeStates(st, S)); setSyncBadge('☁️✓'); toast('تم جلب البيانات ودمجها');
+    if (usersOn() && !CUR) await loginScreen(); afterLogin();
   } catch (e) { setSyncBadge('☁️✗'); toast('تعذر الجلب: ' + e.message, 4000); }
 }
 async function syncAutoPull() {
   if (!syncReady() || !S.settings.autoSync || syncBusy) return;
-  try { const st = await syncFetchRemote(); if (st?.settings && (st.savedAt || '') > (S.settings.lastSync || '')) { adoptState(mergeStates(st, S)); S.settings.lastSync = st.savedAt; if (!ED && !$('#modal').classList.contains('show')) { applyPermClasses(); render(); } } setSyncBadge('☁️✓'); }
+  try { const st = await syncFetchRemote(); if (st?.settings && (st.savedAt || '') > (S.settings.lastSync || '')) { adoptState(mergeStates(st, S)); S.settings.lastSync = st.savedAt; if (usersOn() && !CUR) { await loginScreen(); afterLogin(); } else if (!ED && !$('#modal').classList.contains('show')) { applyPermClasses(); render(); } } setSyncBadge('☁️✓'); }
   catch (e) { setSyncBadge('☁️✗'); }
 }
 function scheduleSync() { if (!syncReady() || !S.settings.autoSync) return; clearTimeout(syncTimer); syncTimer = setTimeout(() => syncPush(true), 4000); }
@@ -193,7 +194,23 @@ function syncSettingsCard() {
   <div class="fgrid"><div class="fld wide"><label>رابط خادم المزامنة (Apps Script /exec)</label><input dir="ltr" value="${esc(s.syncUrl || '')}" onchange="setS('syncUrl',this.value.trim());setSyncBadge('☁️')" placeholder="https://script.google.com/macros/s/.../exec"></div>
   <div class="fld"><label>كلمة السر (نفسها في الخادم)</label><input type="password" value="${esc(s.syncKey || '')}" onchange="setS('syncKey',this.value.trim())"></div>
   <label class="ck"><input type="checkbox" ${s.autoSync ? 'checked' : ''} onchange="setS('autoSync',this.checked)"> مزامنة تلقائية (رفع بعد كل حفظ وجلب عند الفتح)</label></div>
-  <div class="acts" style="margin-top:.6rem"><button class="btn" onclick="syncPush()">🔄 مزامنة الآن</button><button class="btn ghost" onclick="syncPull()">⬇️ جلب ودمج من السحابة</button>${s.lastSync ? `<span class="muted small">آخر مزامنة: ${new Date(s.lastSync).toLocaleString('ar-SA')}</span>` : ''}</div>
+  <div class="acts" style="margin-top:.6rem"><button class="btn" onclick="syncPush()">🔄 مزامنة الآن</button>${syncReady() ? `<button class="btn wa" onclick="linkDevice()">📱 ربط جهاز آخر (جوال / لابتوب)</button>` : ''}<button class="btn ghost" onclick="syncPull()">⬇️ جلب ودمج من السحابة</button>${s.lastSync ? `<span class="muted small">آخر مزامنة: ${new Date(s.lastSync).toLocaleString('ar-SA')}</span>` : ''}</div>
   <details style="margin-top:.7rem"><summary><b>طريقة الإعداد (مرة واحدة — 3 دقائق)</b></summary><ol class="small"><li>من حساب المجمع على Google افتح <b>script.google.com</b> ← مشروع جديد.</li><li>الصق الكود التالي، وغيّر كلمة السر في السطر الثاني.</li><li>نشر ← نشر جديد ← النوع: تطبيق ويب ← التنفيذ باسم: <b>أنا</b> ← من يمكنه الوصول: <b>أي شخص</b> ← نشر، ثم وافق على الصلاحيات.</li><li>انسخ رابط تطبيق الويب (ينتهي بـ /exec) والصقه أعلاه مع كلمة السر، ثم اضغط «رفع إلى السحابة».</li><li>على الجهاز الآخر: أدخل الرابط وكلمة السر نفسيهما ثم «جلب من السحابة».</li></ol>
   <button class="btn sm ghost" onclick="copyScript()">📋 نسخ كود الخادم</button><textarea readonly rows="10" dir="ltr" style="font-family:monospace;font-size:.75rem;margin-top:.4rem">${esc(SYNC_SCRIPT)}</textarea></details></div>`;
 }
+
+/* ربط جهاز جديد بالبيانات نفسها */
+function linkDevice() {
+  const link = inviteLink();
+  modal(`<h3>📱 ربط جهاز آخر بالبيانات نفسها</h3><p>افتح هذا الرابط على الجهاز الآخر (جوالك مثلًا)، فيتصل بالسحابة تلقائيًا ويجلب كل البيانات، ثم تدخل باسمك ورمزك.</p>
+  <textarea id="lnkT" rows="4" dir="ltr" readonly>${esc(link)}</textarea>
+  <div class="mbtns"><a class="btn wa" target="_blank" href="https://wa.me/?text=${encodeURIComponent('رابط ربط جهازي بتطبيق المتابعة الإشرافية:\n' + link)}">إرساله لنفسي بالواتساب</a><button class="btn ghost" onclick="try{navigator.clipboard.writeText($('#lnkT').value).then(()=>toast('تم النسخ'))}catch(e){}">📋 نسخ</button><button class="btn ghost" onclick="closeModal()">إغلاق</button></div>
+  <p class="muted small">⚠️ الرابط يحمل مفتاح المزامنة، فأرسله لنفسك أو لمشرف موثوق فقط. إن كان التطبيق مثبتًا على الجوال فافتح الرابط في المتصفح أولًا، ثم افتح التطبيق المثبت.</p>`);
+}
+function connectCard() {
+  if (syncReady() || S.records.length || S.teachers.length || (S.settings.users || []).length) return '';
+  return `<div class="card" style="border-right:4px solid var(--acc)"><h3>☁️ هل بيانات المجمع موجودة على جهاز آخر؟</h3><p class="muted small">إن كنت تستخدم التطبيق على اللابتوب مثلًا، فاربط هذا الجهاز بالسحابة لتظهر البيانات نفسها هنا. <b>لا تُدخل اسمك من جديد.</b></p>
+  <div class="fgrid"><div class="fld wide"><label>رابط خادم المزامنة (ينتهي بـ /exec)</label><input id="cnU" dir="ltr" placeholder="https://script.google.com/macros/s/.../exec"></div><div class="fld"><label>كلمة السر</label><input id="cnK" type="password"></div></div>
+  <div class="acts" style="margin-top:.6rem"><button class="btn" onclick="connectNow()">🔗 ربط وجلب البيانات</button></div><p class="muted small">أو الأسهل: من الجهاز الأول افتح الإعدادات ← المزامنة ← «📱 ربط جهاز آخر» وأرسل الرابط لنفسك.</p></div>`;
+}
+async function connectNow() { const u = $('#cnU').value.trim(), k = $('#cnK').value.trim(); if (!u || !k) return toast('أدخل الرابط وكلمة السر'); S.settings.syncUrl = u; S.settings.syncKey = k; S.settings.autoSync = true; await DB.set('state', S); await syncPull(false); }
