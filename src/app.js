@@ -287,13 +287,13 @@ async function closeEditor(force) {
   if (!force && ED?.dirty && !(await confirmBox('هناك تعديلات غير محفوظة. هل تريد الخروج دون حفظ؟', 'خروج دون حفظ'))) return;
   $('#editor').classList.remove('show'); document.body.classList.remove('noscroll'); ED = null; render();
 }
-const recDocOpts = id => { const r = typeof id === 'string' ? R(id) : id; const t = TPL[r.tpl]; return { title: recTitle(r) + ' ' + recDate(r), body: recordDocBody(r), landscape: !!t.landscape, noHeader: !!t.custom, text: recordSummaryText(r), recId: r.id, suggest: suggestFor(r) }; };
+const recDocOpts = id => { const r = typeof id === 'string' ? R(id) : id; const t = TPL[r.tpl]; return { title: recTitle(r) + ' ' + recDate(r), body: recordDocBody(r), landscape: !!t.landscape, noHeader: !!t.custom, onePage: !!t.custom, text: recordSummaryText(r), recId: r.id, suggest: suggestFor(r) }; };
 function suggestFor(r) { const t = T(r.data.teacher); const s = ST(r.data.student); const out = []; if (t) out.push({ name: t.name, phone: t.phone, email: t.email }); if (s && s.phone) out.push({ name: 'ولي أمر ' + s.name, phone: s.phone }); return out; }
 function previewRecord(id) { openPreview(recDocOpts(id)); }
 async function edPreview() { if (!(await saveRecord(false))) return; openPreview(recDocOpts(ED.rec.id)); }
 async function edSend() { if (!(await saveRecord(false))) return; sendRecord(ED.rec.id); }
 function sendRecord(id) { const o = recDocOpts(id); PV = o; openSend(o); }
-function printBlank(tplId) { const t = TPL[tplId]; const rec = { tpl: tplId, data: {} }; openPreview({ title: t.title + ' (نموذج فارغ)', body: recordDocBody(rec, true), landscape: !!t.landscape, noHeader: !!t.custom, text: '' }); }
+function printBlank(tplId) { const t = TPL[tplId]; const rec = { tpl: tplId, data: {} }; openPreview({ title: t.title + ' (نموذج فارغ)', body: recordDocBody(rec, true), landscape: !!t.landscape, noHeader: !!t.custom, onePage: !!t.custom, text: '' }); }
 function dupRecord(id) { if (!need('rec_add')) return; const r = JSON.parse(JSON.stringify(R(id))); r.id = uid(); r.status = 'مسودة'; r.sent = []; r.isNew = true; delete r.createdBy; delete r.createdByName; delete r.signs; r.data.date = todayISO(); r.createdAt = new Date().toISOString(); delete r.updatedAt; openEditor(r); toast('نسخة جديدة — عدّل واحفظ'); }
 async function delRecord(id) { if (!need('rec_delete')) return; if (!(await confirmBox('حذف هذا السجل نهائيًا؟', 'حذف'))) return; audit('حذف', 'سجل', recTitle(R(id)), recDate(R(id)), ''); S.records = S.records.filter(r => r.id !== id); markDeleted(id); persist(); render(); toast('تم الحذف'); }
 

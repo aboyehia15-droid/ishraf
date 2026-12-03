@@ -45,7 +45,7 @@ const DOC_CSS = `
 .bachart .barow{display:flex;gap:6px;margin:4px 0;align-items:center}.bachart .bal{width:28%;font-size:11pt}.bachart .bab{flex:1}
 .bachart .bar{height:18px;margin:2px 0;color:#fff;font-size:9.5pt;white-space:nowrap;padding:0 4px;border-radius:3px}.bachart .b1{background:#9aa5a2}.bachart .b2{background:#0e6b5c}
 .pbreak{page-break-before:always}
-.taform table.tfm td{border:1px solid #5d6670;padding:3px 5px;font-size:10.5pt;vertical-align:middle;line-height:1.35}.taform table.tfh td{border:none}.taform{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.taform table.tfm td{border:1px solid #5d6670;padding:2px 4px;font-size:10pt;vertical-align:middle;line-height:1.25}.taform table.tfm{margin:0 0 4px!important}.taform table.tfh td{border:none}.taform{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .cover{text-align:center;padding-top:40px}.cover .ct{font-size:28pt;font-weight:bold;color:#0e6b5c;margin:30px 0 10px}.cover .cs{font-size:16pt;margin:6px}
 .kpis{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0}.kpis div{flex:1;min-width:110px;border:1px solid #c9d3d0;border-radius:6px;padding:6px;text-align:center}.kpis b{display:block;font-size:18pt;color:#0e6b5c}
 .footnote{font-size:9.5pt;color:#777;text-align:center;margin-top:16px;border-top:1px solid #ddd;padding-top:4px}
@@ -63,7 +63,20 @@ function openPreview(o) {
   $('#pvPage').className = 'pvpage docroot' + (o.landscape ? ' land' : '');
   $('#pvPage').innerHTML = (o.noHeader ? '' : docHeader()) + o.body + (o.noHeader ? '' : `<div class="footnote">${esc(S.settings.orgLeft)} — ${esc(S.settings.appName)} — طُبع في ${fmtDate(todayISO())}</div>`);
   ov.classList.add('show'); document.body.classList.add('noscroll');
-  $('#printStyle').textContent = `@page{size:A4 ${o.landscape ? 'landscape' : 'portrait'};margin:12mm}`;
+  $('#pvPage').classList.toggle('onepage', !!o.onePage);
+  $('#printStyle').textContent = `@page{size:A4 ${o.landscape ? 'landscape' : 'portrait'};margin:${o.onePage ? '7mm' : '12mm'}}`;
+  if (o.onePage) requestAnimationFrame(() => fitOnePage($('#pvPage .taform'), 741, 1015));
+}
+/* تصغير الاستمارة تلقائيًا لتطبع على ورقة واحدة (عرض ×ارتفاع المتاح بالبكسل) */
+function fitOnePage(el, availW, availH) {
+  if (!el) return 1; el.style.zoom = 1; el.style.width = '';
+  const w0 = el.getBoundingClientRect().width || availW; let z = 1;
+  for (let i = 0; i < 6; i++) {
+    const h = el.getBoundingClientRect().height; if (!h) break;
+    if (h <= availH + 1) break;
+    z = z * availH / h * 0.995; el.style.zoom = z; el.style.width = (w0 / z) + 'px';
+  }
+  return z;
 }
 function closePreview() { $('#preview').classList.remove('show'); document.body.classList.remove('noscroll'); }
 function doPrint() { if (!need('export')) return; if (PV) { audit('طباعة', PV.recId ? 'سجل' : 'تقرير', PV.title, '', PV.recId || ''); persist(); } window.print(); }
@@ -104,7 +117,7 @@ table{mso-table-dir:bidi}.dhead td.hc,.dhead td.hc div{text-align:center}.doc-ti
   mh += `\r\n--${B}--\r\n`;
   return new Blob([mh], { type: 'application/msword' });
 }
-async function exportWord(o) { if (!need('export')) return; audit('تصدير', o.recId ? 'سجل' : 'تقرير', o.title, 'Word', o.recId || ''); persist(); toast('جارٍ إنشاء ملف Word…'); try { downloadBlob(await docxBlob(o.body, o.title, o.landscape, o.noHeader), safeName(o.title) + '.docx'); toast('تم إنشاء ملف Word'); } catch (e) { console.error(e); downloadBlob(wordBlob(o.body, o.title, o.landscape), safeName(o.title) + '.doc'); toast('تم إنشاء ملف Word (صيغة متوافقة)'); } }
+async function exportWord(o) { if (!need('export')) return; audit('تصدير', o.recId ? 'سجل' : 'تقرير', o.title, 'Word', o.recId || ''); persist(); toast('جارٍ إنشاء ملف Word…'); try { downloadBlob(await docxBlob(o.body, o.title, o.landscape, o.noHeader, o.onePage), safeName(o.title) + '.docx'); toast('تم إنشاء ملف Word'); } catch (e) { console.error(e); downloadBlob(wordBlob(o.body, o.title, o.landscape), safeName(o.title) + '.doc'); toast('تم إنشاء ملف Word (صيغة متوافقة)'); } }
 
 /* ===================== PDF ===================== */
 let h2pLoading = null;
@@ -120,6 +133,14 @@ async function pdfBlob(o) {
   holder.innerHTML = `<style>${scopeCSS(DOC_CSS)}</style><div class="docroot" style="padding:6px">${o.noHeader ? '' : docHeader()}${o.body}${o.noHeader ? '' : `<div class="footnote">${esc(S.settings.orgLeft)} — ${esc(S.settings.appName)}</div>`}</div>`;
   document.body.appendChild(holder);
   try {
+    if (o.onePage) {
+      const el = holder.firstElementChild.nextElementSibling; el.style.padding = '0';
+      const canvas = await window.html2pdf().set({ html2canvas: { scale: 2, useCORS: true, backgroundColor: '#fff' } }).from(el).toCanvas().get('canvas');
+      const M = 6, PW = 210 - 2 * M, PH = 297 - 2 * M, ratio = PH / PW; let c = canvas;
+      if (canvas.height / canvas.width > ratio) { const W = Math.ceil(canvas.height / ratio); c = document.createElement('canvas'); c.width = W; c.height = canvas.height; const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, W, c.height); x.drawImage(canvas, (W - canvas.width) / 2, 0); }
+      else { const H = Math.ceil(canvas.width * ratio); c = document.createElement('canvas'); c.width = canvas.width; c.height = H; const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, H); x.drawImage(canvas, 0, 0); }
+      return await window.html2pdf().set({ margin: M, image: { type: 'jpeg', quality: 0.95 }, jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' } }).from(c, 'canvas').outputPdf('blob');
+    }
     return await window.html2pdf().set({ margin: [8, 8, 10, 8], image: { type: 'jpeg', quality: 0.95 }, html2canvas: { scale: 2, useCORS: true, backgroundColor: '#fff' }, jsPDF: { unit: 'mm', format: 'a4', orientation: o.landscape ? 'landscape' : 'portrait' }, pagebreak: { mode: ['css', 'legacy'], avoid: ['tr', '.rt-keep', 'figure'] } }).from(holder.firstElementChild.nextElementSibling).outputPdf('blob');
   } catch (e) { console.error(e); return null; } finally { holder.remove(); }
 }
@@ -156,7 +177,7 @@ function openSend(o) {
 }
 function filterRcp(q) { q = norm(q); $$('.rcp').forEach(l => l.style.display = !q || l.dataset.s.includes(q) ? '' : 'none'); }
 async function buildFile(fmt) {
-  if (fmt === 'doc') return new File([await docxBlob(PV.body, PV.title, PV.landscape, PV.noHeader)], safeName(PV.title) + '.docx', { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
+  if (fmt === 'doc') return new File([await docxBlob(PV.body, PV.title, PV.landscape, PV.noHeader, PV.onePage)], safeName(PV.title) + '.docx', { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
   if (fmt === 'pdf') { const b = await pdfBlob(PV); return b ? new File([b], safeName(PV.title) + '.pdf', { type: 'application/pdf' }) : null; }
   return null;
 }

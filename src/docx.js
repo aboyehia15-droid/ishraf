@@ -12,25 +12,25 @@ async function svgToPng(svg) {
 }
 const imgSize = url => new Promise(r => { const i = new Image(); i.onload = () => r({ w: i.naturalWidth, h: i.naturalHeight }); i.onerror = () => r({ w: 100, h: 100 }); i.src = url; });
 
-async function docxBlob(bodyHtml, title, landscape, noHeader) {
+async function docxBlob(bodyHtml, title, landscape, noHeader, onePage) {
   const root = document.createElement('div'); root.innerHTML = (noHeader ? '' : docHeader()) + bodyHtml + (noHeader ? '' : `<div class="footnote">${esc(S.settings.orgLeft)} — ${esc(S.settings.appName)} — ${fmtDate(todayISO())}</div>`);
   root.style.cssText = 'position:fixed;right:-9999px;top:0;width:700px'; document.body.appendChild(root);
   for (const svg of [...root.querySelectorAll('svg')]) { const p = await svgToPng(svg); if (p) { const im = document.createElement('img'); im.src = p.url; im.setAttribute('data-w', p.w); im.setAttribute('data-h', p.h); svg.replaceWith(im); } else svg.remove(); }
   const media = []; const mediaMap = new Map(); let docPr = 1;
-  const pageW = landscape ? 16838 : 11906, pageH = landscape ? 11906 : 16838, mar = 794; const contentTw = pageW - 2 * mar; const contentPx = contentTw / 15;
+  const pageW = landscape ? 16838 : 11906, pageH = landscape ? 11906 : 16838, mar = onePage ? 400 : 794; const K = onePage ? 0.9 : 1; const contentTw = pageW - 2 * mar; const contentPx = contentTw / 15;
   async function imgRun(img, maxPx) {
     const url = img.getAttribute('src') || ''; const m = url.match(/^data:image\/(png|jpe?g|gif);base64,(.+)$/); if (!m) return '';
     let rid = mediaMap.get(url);
     if (!rid) { rid = 'rIdM' + (media.length + 1); const ext = m[1] === 'jpeg' ? 'jpg' : m[1]; media.push({ rid, name: `image${media.length + 1}.${ext}`, b64: m[2], ext }); mediaMap.set(url, rid); }
     let { w, h } = img.dataset.w ? { w: +img.dataset.w, h: +img.dataset.h } : await imgSize(url);
-    const hAttr = parseFloat(img.getAttribute('height')); if (hAttr) { w = w * hAttr / h; h = hAttr; }
+    const hAttr = parseFloat(img.getAttribute('height')) * (onePage ? 0.7 : 1); if (hAttr) { w = w * hAttr / h; h = hAttr; }
     const mx = maxPx || contentPx; if (w > mx) { h = h * mx / w; w = mx; }
     const cx = Math.round(w * 9525), cy = Math.round(h * 9525); const id = docPr++;
     return `<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="${id}" name="Picture ${id}"/><wp:cNvGraphicFramePr><a:graphicFrameLocks xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" noChangeAspect="1"/></wp:cNvGraphicFramePr><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="${id}" name="img${id}"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="${rid}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`;
   }
-  const rPr = st => `<w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="${DX_FONT}"/>${st.b ? '<w:b/><w:bCs/>' : ''}${st.color ? `<w:color w:val="${st.color}"/>` : ''}<w:sz w:val="${Math.round((st.sz || 14) * 2)}"/><w:szCs w:val="${Math.round((st.sz || 14) * 2)}"/><w:rtl/></w:rPr>`;
+  const rPr = st => { const z = Math.round((st.sz || 14) * 2 * K); return `<w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="${DX_FONT}"/>${st.b ? '<w:b/><w:bCs/>' : ''}${st.color ? `<w:color w:val="${st.color}"/>` : ''}<w:sz w:val="${z}"/><w:szCs w:val="${z}"/><w:rtl/></w:rPr>`; };
   const run = (t, st) => t ? `<w:r>${rPr(st)}<w:t xml:space="preserve">${xmlEsc(t)}</w:t></w:r>` : '';
-  const pPr = (p = {}) => `<w:pPr>${p.keep ? '<w:keepNext/>' : ''}${p.pageBreak ? '<w:pageBreakBefore/>' : ''}${p.border ? '<w:pBdr><w:top w:val="single" w:sz="4" w:space="2" w:color="C9D3D0"/><w:left w:val="single" w:sz="4" w:space="4" w:color="C9D3D0"/><w:bottom w:val="single" w:sz="4" w:space="2" w:color="C9D3D0"/><w:right w:val="single" w:sz="4" w:space="4" w:color="C9D3D0"/></w:pBdr>' : ''}${p.line ? '<w:pBdr><w:bottom w:val="double" w:sz="6" w:space="1" w:color="0E6B5C"/></w:pBdr>' : ''}${p.shade ? `<w:shd w:val="clear" w:color="auto" w:fill="${p.shade}"/>` : ''}<w:bidi/><w:spacing w:before="${p.before ?? 0}" w:after="${p.after ?? 60}" w:line="${p.lineH || 264}" w:lineRule="auto"/>${p.jc ? `<w:jc w:val="${p.jc}"/>` : ''}<w:rPr><w:rtl/></w:rPr></w:pPr>`;
+  const pPr = (p = {}) => `<w:pPr>${p.keep ? '<w:keepNext/>' : ''}${p.pageBreak ? '<w:pageBreakBefore/>' : ''}${p.border ? '<w:pBdr><w:top w:val="single" w:sz="4" w:space="2" w:color="C9D3D0"/><w:left w:val="single" w:sz="4" w:space="4" w:color="C9D3D0"/><w:bottom w:val="single" w:sz="4" w:space="2" w:color="C9D3D0"/><w:right w:val="single" w:sz="4" w:space="4" w:color="C9D3D0"/></w:pBdr>' : ''}${p.line ? '<w:pBdr><w:bottom w:val="double" w:sz="6" w:space="1" w:color="0E6B5C"/></w:pBdr>' : ''}${p.shade ? `<w:shd w:val="clear" w:color="auto" w:fill="${p.shade}"/>` : ''}<w:bidi/><w:spacing w:before="${onePage ? 0 : (p.before ?? 0)}" w:after="${onePage ? 0 : (p.after ?? 60)}" w:line="${onePage ? 216 : (p.lineH || 264)}" w:lineRule="auto"/>${p.jc ? `<w:jc w:val="${p.jc}"/>` : ''}<w:rPr><w:rtl/></w:rPr></w:pPr>`;
   const para = (runs, p) => `<w:p>${pPr(p)}${runs}</w:p>`;
   // جمع أسطر نصية من عنصر (مع الحفاظ على الغامق والصور)
   async function inlines(node, st, maxImg) {
@@ -69,7 +69,7 @@ async function docxBlob(bodyHtml, title, landscape, noHeader) {
     const sum = wts.reduce((a, b) => a + b, 0); const cw = wts.map(w => Math.max(500, Math.round(contentTw * w / sum)));
     const sc = contentTw / cw.reduce((a, b) => a + b, 0); for (let i = 0; i < cw.length; i++) cw[i] = Math.round(cw[i] * sc);
     const bd = noBorder ? '<w:tblBorders><w:top w:val="nil"/><w:left w:val="nil"/><w:bottom w:val="nil"/><w:right w:val="nil"/><w:insideH w:val="nil"/><w:insideV w:val="nil"/></w:tblBorders>' : '<w:tblBorders><w:top w:val="single" w:sz="4" w:color="8A9A96"/><w:left w:val="single" w:sz="4" w:color="8A9A96"/><w:bottom w:val="single" w:sz="4" w:color="8A9A96"/><w:right w:val="single" w:sz="4" w:color="8A9A96"/><w:insideH w:val="single" w:sz="4" w:color="8A9A96"/><w:insideV w:val="single" w:sz="4" w:color="8A9A96"/></w:tblBorders>';
-    let x = `<w:tbl><w:tblPr><w:bidiVisual/><w:tblW w:w="${contentTw}" w:type="dxa"/>${bd}<w:tblLayout w:type="fixed"/><w:tblCellMar><w:top w:w="30" w:type="dxa"/><w:left w:w="80" w:type="dxa"/><w:bottom w:w="30" w:type="dxa"/><w:right w:w="80" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid>${cw.map(w => `<w:gridCol w:w="${w}"/>`).join('')}</w:tblGrid>`;
+    let x = `<w:tbl><w:tblPr><w:bidiVisual/><w:tblW w:w="${contentTw}" w:type="dxa"/>${bd}<w:tblLayout w:type="fixed"/><w:tblCellMar><w:top w:w="${onePage ? 0 : 30}" w:type="dxa"/><w:left w:w="${onePage ? 45 : 80}" w:type="dxa"/><w:bottom w:w="${onePage ? 0 : 30}" w:type="dxa"/><w:right w:w="${onePage ? 45 : 80}" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid>${cw.map(w => `<w:gridCol w:w="${w}"/>`).join('')}</w:tblGrid>`;
     for (let ri = 0; ri < grid.length; ri++) {
       const tr = rows[ri]; const isHead = tr && tr.parentElement?.tagName === 'THEAD';
       x += `<w:tr><w:trPr><w:cantSplit/>${isHead ? '<w:tblHeader/>' : ''}</w:trPr>`;
@@ -93,7 +93,7 @@ async function docxBlob(bodyHtml, title, landscape, noHeader) {
       }
       x += `</w:tr>`;
     }
-    return x + `</w:tbl>` + para('', { after: 60 });
+    return x + `</w:tbl>` + (onePage ? `<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="60" w:lineRule="exact"/></w:pPr></w:p>` : para('', { after: 60 }));
   }
   async function block(n) {
     if (n.nodeType === 3) { const t = n.textContent.trim(); return t ? para(run(t, {})) : ''; }

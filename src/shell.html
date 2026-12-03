@@ -119,6 +119,7 @@ main#main{flex:1;padding:1.1rem;max-width:1300px;margin:0 auto;width:100%;min-wi
 /* المعاينة */
 #preview{background:#5d6b68}#preview .edbar{background:#2f3b39;color:#fff;border:0}#preview .edbar h3{color:#fff}
 .pvpage{background:#fff;width:210mm;max-width:100%;min-height:297mm;margin:0 auto;padding:12mm;box-shadow:0 4px 30px rgba(0,0,0,.3)}.pvpage.land{width:297mm;min-height:210mm}
+.pvpage.onepage{padding:7mm}
 .pvpage .pbreak{border-top:2px dashed #ccc;margin:18px -12mm;page-break-before:always}
 /* نوافذ */
 #dlg{position:fixed;inset:0;z-index:85;background:rgba(15,30,27,.5);display:none;align-items:center;justify-content:center;padding:1rem}#dlg.show{display:flex}#dlg .mbox{max-width:440px}
@@ -170,7 +171,7 @@ details.crit{border:1px solid var(--bd);border-radius:10px;padding:.5rem .8rem;m
 @media print{
   *{-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}
   body>*:not(#preview){display:none !important}#preview{position:static;display:block !important;background:#fff}#preview .edbar{display:none}#pvBody{padding:0;overflow:visible}
-  .pvpage{box-shadow:none;width:auto;min-height:0;padding:0;margin:0}.pvpage .pbreak{border:0;margin:0}
+  .pvpage{box-shadow:none;width:auto;min-height:0;padding:0;margin:0}.pvpage.onepage .taform{page-break-inside:avoid}.pvpage .pbreak{border:0;margin:0}
   body{background:#fff}tr,figure{page-break-inside:avoid}
 }
 </style>
